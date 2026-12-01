@@ -168,7 +168,9 @@ export function okendoCsv(
 ) {
   const rows = reviews.filter((r) => reviewClass(r) === 'eligible');
   const hasIncentive = rows.some((r) => r.incentivized);
-  const lines = [hasIncentive ? [...HEADERS, 'isIncentivized'] : HEADERS];
+  const columns = [...HEADERS, 'status'];
+  if (hasIncentive) columns.push('isIncentivized');
+  const lines = [columns];
   for (const r of rows) {
     const images = omitted.has(r.id)
       ? []
@@ -195,6 +197,7 @@ export function okendoCsv(
       'false',
       '',
       r.country,
+      'pending',
     ];
     if (hasIncentive) row.push(String(r.incentivized));
     lines.push(row);

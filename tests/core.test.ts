@@ -83,7 +83,9 @@ test('transactional checkpoint, stable counts across pause, duplicates, drift an
     );
     const copied = parse(csv, { columns: true });
     assert.equal(copied.length, 47);
-    assert.deepEqual(Object.keys(copied[0]), HEADERS);
+    assert.deepEqual(Object.keys(copied[0]), [...HEADERS, 'status']);
+    assert.deepEqual(new Set(copied.map((r) => r.rating)), new Set(['1', '2', '3', '4', '5']));
+    assert.ok(copied.every((r) => r.status === 'pending' && r.isApproved === 'false'));
     assert.equal(copied[0].body, '你好, "review"\nMe encanta 💚');
     assert.equal(copied[0].productId, targetId);
     assert.equal(copied[0].isApproved, 'false');
@@ -136,6 +138,8 @@ test('anonymous image reads, conversion, multiple images, retry and per-review o
   assert.equal(partial[0].imageUrls, '');
   assert.ok(partial[1].imageUrls.startsWith('https://wsrv.nl/'));
   assert.equal(partial[0].isIncentivized, 'true');
+  assert.deepEqual(Object.keys(partial[0]), [...HEADERS, 'status', 'isIncentivized']);
+  assert.ok(partial.every((r) => r.status === 'pending'));
   fail = false;
   const retry = await inspectImages([a, b], new Set(), fetcher);
   assert.deepEqual(retry.issues, []);

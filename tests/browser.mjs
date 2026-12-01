@@ -143,10 +143,14 @@ async function waitDownload() {
   );
   const csv = parse(await readFile(items[0].filename, 'utf8'), { columns: true });
   assert.equal(csv.length, 47);
-  assert.deepEqual(Object.keys(csv[0]), HEADERS);
+  assert.deepEqual(Object.keys(csv[0]), [...HEADERS, 'status']);
   assert.ok(
     csv.every(
-      (r) => r.productId === targetId && r.isApproved === 'false' && r.isVerifiedBuyer === 'false',
+      (r) =>
+        r.productId === targetId &&
+        r.isApproved === 'false' &&
+        r.isVerifiedBuyer === 'false' &&
+        r.status === 'pending',
     ),
   );
   assert.equal(csv[0].body, '你好, "review"\nMe encanta 💚');

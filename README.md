@@ -14,7 +14,9 @@
 
 ## 文件与媒体
 
-CSV 使用 UTF-8 与 Okendo 的 17 个基础列。Shopify 后台链接提供 `productId`。昵称、正文、日期与星级齐全的评论可以导出，仅评分和其他缺字段记录分别计数。两个审核相关字段 `isApproved`、`isVerifiedBuyer` 均为 `false`。有明确激励标记的合格评论时，追加 `isIncentivized`。首版的 `videoUrls` 留空。 [官方模板](https://cdn-static.okendo.io/templates/Okendo_Import_Template_v1.csv)
+CSV 使用 UTF-8，保留 Okendo 官方模板的 17 个基础列，并追加官方字段 `status`。1–5 星的每一行都写入 `pending`，`isApproved` 和 `isVerifiedBuyer` 均为 `false`。有明确激励标记的合格评论时，再追加 `isIncentivized`。Shopify 后台链接提供 `productId`。昵称、正文、日期与星级齐全的评论可以导出，仅评分和其他缺字段记录分别计数。首版的 `videoUrls` 留空。 [官方模板](https://cdn-static.okendo.io/templates/Okendo_Import_Template_v1.csv) · [审核状态字段](https://support.okendo.io/en/articles/2057320-importing-reviews-using-the-okendo-import-template)
+
+TikTok 上不同的评论 ID 有时会导出完全相同的公开字段。Okendo 会拒绝重复行，具体原因及已存在的评论 ID 可在导入报告里核对。
 
 扩展只读取所属评论的买家图片。JPEG、PNG、HEIC 使用可匿名读取的原链。WebP 的原图 URL 会提交给 wsrv.nl 转为 JPEG，导出前检查服务实际返回的图片。评论与断点保存在扩展自己的 IndexedDB 中。运营电脑只需要 Chrome 120 或更新版本。 [图片转换格式](https://wsrv.nl/docs/format)
 
