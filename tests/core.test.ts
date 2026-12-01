@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { parse } from 'csv-parse/sync';
+import 'fake-indexeddb/auto';
+import { parseTarget, tiktokId, HEADERS, okendoCsv, reviewClass, ChangedPage } from '../src/core.ts';
+import { matchesRequest, parseReviewPage } from '../src/source.ts';
+import { currentJob, startJob, recordPage, editJob, allReviews, clearJob } from '../src/storage.ts';
+import { imageFormat, inspectImages, resolveImage } from '../src/media.ts';
+import { originalA, originalB, packet, sampleRow, sourceId, targetId } from './fixtures.ts';
+
+test('product matching preserves distinct long identifiers and rejects lookalike origins', () => {
+  assert.equal(tiktokId('https://shop.tiktok.com/us/pdp/item/' + sourceId + '?a=1'), sourceId);
+  assert.equal(tiktokId('https://shop.tiktok.com/jp/pdp/item/' + sourceId), null);
+  assert.deepEqual(
+    parseTarget('https://admin.shopify.com/store/test-brand/products/' + targetId + '?view=1'),
+    { id: targetId, shop: 'test-brand' },
+  );
+  for (const s of [
+    'https://admin.shopify.com.fake.test/store/test/products/1',
+    'https://admin.shopify.com/store/test/products/new',
+    'not a url',
+  ])
+    assert.throws(() => parseTarget(s));
+});
+test('observe only the current product, page, latest order and all reviews', () => {
+  const arm = { token: '1', product: sourceId, page: 2 };
+  const p = {
+    product_id: sourceId,
+    page_start: 2,
+    sort_rule: 2,
+    review_filter: { filter_type: 1, filter_value: 6 },
+  };
+  assert.equal(matchesRequest(p, arm), true);
+  for (const change of [
+    { page_start: 1 },
+    { sort_rule: 1 },
+    { product_id: '99' },
+    { review_filter: { filter_type: 1, filter_value: 5 } },
+  ])
+    assert.equal(matchesRequest({ ...p, ...change }, arm), false);
+  assert.throws(() => parseReviewPage({ code: 10000, data: {} }, sourceId, 25));
+  assert.throws(() => parseReviewPage(packet(1), '1', 1));
+  const page = parseReviewPage(packet(1), sourceId, 1);
+  assert.deepEqual(page.reviews[0].images, [originalA]);
+  assert.equal(page.reviews[0].date, '2025-11-05');
+  assert.equal(page.reviews[0].id, '9100000000000000000');
+});
+test('transactional checkpoint, stable counts across pause, duplicates, drift and two independent exports', async () => {
+  for (let run = 0; run < 2; run++) {
+    let job = await startJob(2, { id: sourceId, title: 'Fixture' }, { id: targetId, shop: 'test' });
+    const parsed = (i: number) => parseReviewPage(packet(i), sourceId, i);
+    job = await recordPage(job, parsed(1), false);
+    const prev = job;
+    job = await editJob(job.id, (j) => ({ ...j, phase: 'paused', revision: j.revision + 1 }));
+    await assert.rejects(recordPage(prev, parsed(2), false));
+    assert.equal((await currentJob())?.page, 1);
+    job = await editJob(job.id, (j) => ({ ...j, phase: 'collecting', revision: j.revision + 1 }));
+    await assert.rejects(recordPage(job, { ...parsed(2), total: 91 }, false), ChangedPage);
+    await assert.rejects(
+      recordPage(job, { ...parsed(2), reviews: parsed(1).reviews }, false),
+      ChangedPage,
+    );
+    await assert.rejects(recordPage(job, parsed(3), false));
+    await assert.rejects(recordPage(job, { ...parsed(2), more: false }, false), ChangedPage);
+    assert.equal((await allReviews()).length, 5);
+    assert.deepEqual((await currentJob())?.lastIds, job.lastIds);
+    job = await recordPage(job, parsed(1), true);
+    for (let i = 2; i <= 19; i++) job = await recordPage(job, parsed(i), false);
+    assert.equal(job.phase, 'ready');
+    assert.equal(job.count, 92);
+    assert.equal(job.lastIds.length, 2);
+    assert.deepEqual(job.counts, { eligible: 47, ratingsOnly: 45, invalid: 0, photos: 2 });
+    const rows = await allReviews();
+    assert.equal(new Set(rows.map((r) => r.id)).size, 92);
+    const csv = okendoCsv(
+      rows,
+      targetId,
+      new Map([
+        [originalA, 'https://wsrv.nl/?output=jpg'],
+        [originalB, originalB],
+      ]),
+      new Set(),
+    );
+    const copied = parse(csv, { columns: true });
+    assert.equal(copied.length, 47);
+    assert.deepEqual(Object.keys(copied[0]), HEADERS);
+    assert.equal(copied[0].body, '你好, "review"\nMe encanta 💚');
+    assert.equal(copied[0].productId, targetId);
+    assert.equal(copied[0].isApproved, 'false');
+    assert.equal(copied[0].isVerifiedBuyer, 'false');
+    assert.equal(copied[0].videoUrls, '');
+    await clearJob(job.id, () => true);
+    assert.equal(await currentJob(), undefined);
+    assert.deepEqual(await allReviews(), []);
+  }
+});
+test('empty verified collection and invalid fields are separate from star-only feedback', async () => {
+  const j = await startJob(1, { id: sourceId, title: 'Empty' }, { id: targetId, shop: 't' });
+  const zero = await recordPage(j, parseReviewPage(packet(1, 0), sourceId, 1), false);
+  assert.equal(zero.phase, 'ready');
+  assert.equal(zero.counts.eligible, 0);
+  await clearJob(j.id, () => true);
+  assert.equal(reviewClass({ ...sampleRow(), body: '  ' }), 'ratingsOnly');
+  for (const v of [{ name: '' }, { rating: 6 }, { date: '2026-02-30' }])
+    assert.equal(reviewClass({ ...sampleRow(), ...v }), 'invalid');
+});
+const jpeg = new Uint8Array([255, 216, 255, 224]),
+  png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+const webp = new TextEncoder().encode('RIFFxxxxWEBPfoo');
+test('anonymous image reads, conversion, multiple images, retry and per-review opt out', async () => {
+  let fail = true;
+  const seen = new Map<string, number>();
+  const fetcher: typeof fetch = async (input, init) => {
+    const u = String(input);
+    seen.set(u, (seen.get(u) ?? 0) + 1);
+    assert.equal(init?.credentials, 'omit');
+    assert.equal(init?.referrerPolicy, 'no-referrer');
+    if (u === originalA) return new Response(webp, { headers: { 'content-type': 'image/webp' } });
+    if (u === originalB)
+      return fail
+        ? new Response('gone', { status: 403 })
+        : new Response(png, { headers: { 'content-type': 'image/png' } });
+    assert.equal(new URL(u).searchParams.get('url'), originalA);
+    return new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } });
+  };
+  const a = { ...sampleRow(), id: '1', images: [originalB, originalA], incentivized: true };
+  const b = { ...sampleRow(), id: '2', images: [originalA] };
+  const checked = await inspectImages([a, b], new Set(), fetcher);
+  assert.deepEqual(checked.issues[0].images, [1]);
+  assert.equal(seen.get(originalA), 1);
+  assert.equal(checked.issues.length, 1);
+  assert.throws(() => okendoCsv([a, b], targetId, checked.resolved, new Set()));
+  const partial = parse(okendoCsv([a, b], targetId, checked.resolved, new Set(['1'])), {
+    columns: true,
+  });
+  assert.equal(partial[0].imageUrls, '');
+  assert.ok(partial[1].imageUrls.startsWith('https://wsrv.nl/'));
+  assert.equal(partial[0].isIncentivized, 'true');
+  fail = false;
+  const retry = await inspectImages([a, b], new Set(), fetcher);
+  assert.deepEqual(retry.issues, []);
+  assert.equal(
+    parse(okendoCsv([a], targetId, retry.resolved, new Set()), { columns: true })[0].imageUrls,
+    [originalB, retry.resolved.get(originalA)].join(','),
+  );
+});
+test('file signatures distinguish HEIC, AVIF, WebP and HTML placeholders', async () => {
+  const heic = Uint8Array.from([
+    0,
+    0,
+    0,
+    24,
+    ...new TextEncoder().encode('ftypmif1'),
+    0,
+    0,
+    0,
+    0,
+    ...new TextEncoder().encode('mif1heic'),
+  ]);
+  assert.equal(imageFormat(heic), 'heic');
+  assert.equal(imageFormat(new TextEncoder().encode('xxxxftypavif')), null);
+  assert.equal(imageFormat(new TextEncoder().encode('<html>')), null);
+  await assert.rejects(
+    resolveImage(originalB, async () => new Response(png, { headers: { 'content-type': 'text/html' } })),
+  );
+});

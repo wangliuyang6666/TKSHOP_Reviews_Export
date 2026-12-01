@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Fixture product | TikTok Shop</title>
+  </head>
+  <body>
+    <main id="pdp-review-section">
+      <h2>92 global reviews</h2>
+      <button data-testid="tux-web-select">Recommended</button>
+      <button id="filter" data-testid="tux-web-select">All</button>
+      <span id="shown">Showing 92 of 92 reviews</span>
+      <button id="reset">Reset filters</button>
+      <div id="cards"></div>
+      <nav>
+        <button id="prev">Previous</button><span id="pages"></span><button id="next">Next</button>
+      </nav>
+    </main>
+    <script>
+      const select = document.querySelector('[data-testid="tux-web-select"]');
+      let current = 1;
+      const filter = document.querySelector('#filter');
+      let order = 1;
+      async function show(page) {
+        const response = await fetch('/api/shop/pdp_desktop/get_product_reviews', {
+          method: 'POST',
+          body: JSON.stringify({
+            product_id: location.pathname.split('/').at(-1),
+            page_start: page,
+            sort_rule: order,
+            review_filter: { filter_type: 1, filter_value: filter.textContent === 'All' ? 6 : 5 },
+          }),
+        });
+        const packet = await response.json();
+        if (packet.code !== 0) return;
+        if (window.stallPage === page) {
+          window.stallPage = 0;
+          return;
+        }
+        const cards = document.querySelector('#cards');
+        cards.replaceChildren();
+        for (const row of packet.data.product_reviews) {
+          const card = document.createElement('article');
+          card.className = 'flex flex-col gap-12';
+          const name = document.createElement('header');
+          name.textContent = row.reviewer_name;
+          const stars = document.createElement('div');
+          stars.setAttribute('aria-label', 'Rating: ' + row.review_rating + ' out of 5 stars');
+          const date = document.createElement('div');
+          date.textContent = '2025-11-05';
+          const body = document.createElement('p');
+          body.textContent = row.review_text;
+          card.append(name, stars, body, date);
+          cards.append(card);
+        }
+        current = page;
+        const links = document.querySelector('#pages');
+        links.replaceChildren();
+        const last = Math.ceil(Number(packet.data.total_reviews) / 5);
+        for (let n = 1; n <= last; n++) {
+          if (n !== 1 && n !== last && Math.abs(n - page) > 2) continue;
+          const button = document.createElement('button');
+          button.textContent = String(n);
+          if (n === page) button.setAttribute('aria-current', 'page');
+          button.onclick = () => void show(n);
+          links.append(button);
+        }
+        document.querySelector('#next').disabled = !packet.data.has_more;
+        document.querySelector('#prev').disabled = page === 1;
+        if (window.challengePage === page) {
+          window.challengePage = 0;
+          const dialog = document.createElement('div');
+          dialog.id = 'captcha_container';
+          dialog.textContent = 'Security check';
+          document.body.append(dialog);
+        }
+      }
+      select.onclick = () => {
+        const menu = document.createElement('div');
+        menu.setAttribute('role', 'listbox');
+        for (const [n, label] of ['Recommended', 'Most recent'].entries()) {
+          const option = document.createElement('button');
+          option.textContent = label;
+          option.onclick = () => {
+            order = n + 1;
+            select.textContent = label;
+            menu.remove();
+            void show(1);
+          };
+          menu.append(option);
+        }
+        document.body.append(menu);
+      };
+      filter.onclick = () => {
+        filter.textContent = 'Includes media';
+        document.querySelector('#shown').textContent = 'Showing 2 of 92 reviews';
+      };
+      document.querySelector('#reset').onclick = () =>
+        setTimeout(() => {
+          filter.textContent = 'All';
+          document.querySelector('#shown').textContent = 'Showing 92 of 92 reviews';
+          order = 1;
+          select.textContent = 'Recommended';
+          void show(1);
+        }, 80);
+      document.querySelector('#next').onclick = () => void show(current + 1);
+      document.querySelector('#prev').onclick = () => void show(current - 1);
+      void show(1);
+    </script>
+  </body>
+</html>

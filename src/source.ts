@@ -1,0 +1,69 @@
+import { isDate, type Review, type ReviewPage } from './core.ts';
+
+export const ARM = 'tkshop-export:arm';
+export const REPLY = 'tkshop-export:page';
+export const route = '/api/shop/pdp_desktop/get_product_reviews';
+type Obj = Record<string, unknown>;
+export function object(value: unknown): Obj {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Obj) : {};
+}
+const string = (v: unknown) => (typeof v === 'string' ? v : '');
+function dateOf(value: unknown): string {
+  const s = String(value ?? '');
+  if (isDate(s)) return s;
+  if (!/^\d{10}(?:\d{3})?$/.test(s)) return '';
+  return new Date(Number(s) * (s.length === 10 ? 1000 : 1)).toISOString().slice(0, 10);
+}
+export function parseReviewPage(payload: unknown, product: string, index: number): ReviewPage {
+  const envelope = object(payload),
+    data = object(envelope.data);
+  if (
+    envelope.code !== 0 ||
+    !Array.isArray(data.product_reviews) ||
+    typeof data.has_more !== 'boolean' ||
+    !/^\d+$/.test(String(data.total_reviews ?? '')) ||
+    !Number.isSafeInteger(Number(data.total_reviews))
+  ) {
+    throw new Error('TikTok 没有返回完整的评论数据，请检查页面上的登录或验证提示。');
+  }
+  const reviews: Review[] = data.product_reviews.map((v: unknown) => {
+    const r = object(v);
+    if (!/^\d+$/.test(string(r.review_id)) || r.product_id !== product)
+      throw new Error('评论标识或所属商品无法核对。');
+    const images = r.review_images ?? [];
+    if (!Array.isArray(images) || images.some((i) => typeof i !== 'string'))
+      throw new Error('买家图片字段发生变化，请保留任务并检查扩展版本。');
+    const country = string(r.review_country).trim().toUpperCase();
+    return {
+      id: string(r.review_id),
+      product,
+      name: string(r.reviewer_name),
+      body: string(r.review_text),
+      rating: typeof r.review_rating === 'number' ? r.review_rating : null,
+      date: dateOf(r.review_time),
+      country: /^[A-Z]{2}$/.test(country) ? country : '',
+      variant: string(r.sku_specification),
+      verified: r.is_verified_purchase === true,
+      incentivized: r.is_incentivized_review === true,
+      images: [...images],
+    };
+  });
+  return { index, product, total: Number(data.total_reviews), more: data.has_more, reviews };
+}
+export interface Arm {
+  token: string;
+  product: string;
+  page: number;
+  sort?: 1 | 2 | 'either';
+}
+export function matchesRequest(input: unknown, arm: Arm) {
+  const r = object(input),
+    filter = object(r.review_filter);
+  return (
+    r.product_id === arm.product &&
+    r.page_start === arm.page &&
+    (arm.sort === 'either' ? r.sort_rule === 1 || r.sort_rule === 2 : r.sort_rule === (arm.sort ?? 2)) &&
+    filter.filter_type === 1 &&
+    filter.filter_value === 6
+  );
+}

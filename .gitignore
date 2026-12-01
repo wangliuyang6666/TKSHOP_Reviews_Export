@@ -7,3 +7,7 @@ exports/
 .env.*
 .DS_Store
 *.tsbuildinfo
+*.csv
+*.network-request
+*.network-response
+*.har

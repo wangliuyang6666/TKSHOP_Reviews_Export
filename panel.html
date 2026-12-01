@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>评论导出 · TikTok Shop</title>
+    <link rel="stylesheet" href="/src/panel.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="/icons/48.png" width="35" height="35" alt="" />
+        <div>
+          <h1>评论导出</h1>
+          <p lang="en">TikTok Shop → Okendo</p>
+        </div>
+      </header>
+      <div id="notice" class="notice" role="status" hidden></div>
+      <div id="error" class="error" role="alert" hidden></div>
+      <section aria-labelledby="source-label">
+        <h2 id="source-label">TikTok 来源商品</h2>
+        <div class="source-box">
+          <strong id="source-title">正在读取当前标签页…</strong><small id="source-id"></small>
+        </div>
+      </section>
+      <form id="start-form">
+        <label for="target">Shopify 目标商品</label>
+        <input
+          id="target"
+          type="url"
+          required
+          placeholder="粘贴 Shopify 后台商品链接"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <p id="target-info" class="hint">打开 Shopify 后台的对应商品，复制地址栏链接。</p>
+        <button id="start" class="primary" type="submit" disabled>开始采集</button>
+      </form>
+      <div id="task" hidden>
+        <section class="target-block">
+          <h2>Shopify 目标商品</h2>
+          <strong id="shop"></strong><small id="target-id"></small>
+        </section>
+        <section class="progress-section">
+          <div class="section-head">
+            <h2 id="phase">采集进度</h2>
+            <span id="page-no"></span>
+          </div>
+          <progress id="meter" aria-label="已采集的评论"></progress>
+          <p id="progress-label" class="hint" role="status"></p>
+          <dl class="counts">
+            <div>
+              <dt>可导出</dt>
+              <dd id="eligible">0</dd>
+            </div>
+            <div>
+              <dt>仅评分</dt>
+              <dd id="ratings-only">0</dd>
+            </div>
+            <div>
+              <dt>缺必填字段</dt>
+              <dd id="invalid">0</dd>
+            </div>
+            <div>
+              <dt>买家图片</dt>
+              <dd id="photos">0</dd>
+            </div>
+          </dl>
+        </section>
+        <details id="invalid-details" hidden>
+          <summary>查看缺失字段</summary>
+          <ul id="invalid-list"></ul>
+        </details>
+        <p id="task-note" class="note" role="status" hidden></p>
+        <p id="restart-note" class="hint" hidden></p>
+        <section id="issues-box" hidden>
+          <h2>需要处理的图片</h2>
+          <div id="issues"></div>
+        </section>
+        <button id="export" class="primary" hidden>导出 Okendo CSV</button
+        ><button id="resume" class="primary" hidden>继续采集</button>
+        <div class="actions">
+          <button id="pause" class="secondary" hidden>暂停采集</button
+          ><button id="discard" class="quiet">放弃任务</button>
+        </div>
+      </div>
+      <footer>手动上传至 Okendo，导入后进入待审核。</footer>
+    </main>
+    <dialog id="confirm" aria-labelledby="confirm-title">
+      <form method="dialog">
+        <h2 id="confirm-title">放弃本次任务？</h2>
+        <p>已采集的临时记录将清除。</p>
+        <div class="actions">
+          <button value="cancel" class="secondary" autofocus>保留任务</button
+          ><button value="discard" class="danger">放弃任务</button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/panel.ts"></script>
+  </body>
+</html>

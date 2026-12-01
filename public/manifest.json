@@ -1,0 +1,62 @@
+{
+  "manifest_version": 3,
+  "name": "TikTok Shop Reviews Exporter",
+  "version": "0.1.0",
+  "minimum_chrome_version": "120",
+  "description": "从 TikTok Shop 美国站采集商品评论与买家图片，导出待审核的 Okendo CSV。",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "action": {
+    "default_title": "打开评论导出侧栏"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "permissions": [
+    "sidePanel",
+    "downloads",
+    "offscreen",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://shop.tiktok.com/*",
+    "https://*.ttcdn-us.com/*",
+    "https://*.tiktokcdn.com/*",
+    "https://*.tiktokcdn-us.com/*",
+    "https://*.tiktokcdn-eu.com/*",
+    "https://*.ibytedtos.com/*",
+    "https://*.ibyteimg.com/*",
+    "https://cdn.shopify.com/*",
+    "https://wsrv.nl/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://shop.tiktok.com/*"
+      ],
+      "js": [
+        "capture.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://shop.tiktok.com/*"
+      ],
+      "js": [
+        "page.js"
+      ],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    }
+  ]
+}
