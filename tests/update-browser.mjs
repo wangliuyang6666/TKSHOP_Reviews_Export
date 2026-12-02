@@ -247,13 +247,22 @@ try {
   await panel.waitForFunction(() =>
     document.querySelector('#update-version').textContent.includes('v'),
   );
-  job.tab = await setup.evaluate(async () => (await chrome.tabs.getCurrent()).id);
-  await dbOp(panel, 'tkshop-review-task', 'seed', { job, row });
   // Allow any startup check that began before the DevTools fixture was attached to drain.
   await panel.evaluate(() => navigator.locks.request('tk-update-check', () => {}));
   await dbOp(panel, 'tkshop-extension-updates', 'stale', { key: 'state' });
   await panel.evaluate(() => chrome.runtime.sendMessage({ channel: 'tk-update', action: 'open' }));
   await panel.waitForFunction(() => !document.querySelector('#update-now').hidden);
+  const cached = await dbOp(panel, 'tkshop-extension-updates', 'get', { key: 'state' });
+  await browser.close();
+  await open();
+  await openPanel(base);
+  await panel.waitForFunction(async () =>
+    !document.querySelector('#update-now').hidden && (await chrome.action.getBadgeText({})) === 'NEW',
+  );
+  const restored = await dbOp(panel, 'tkshop-extension-updates', 'get', { key: 'state' });
+  assert.equal(restored.nextCheck, cached.nextCheck);
+  job.tab = await setup.evaluate(async () => (await chrome.tabs.getCurrent()).id);
+  await dbOp(panel, 'tkshop-review-task', 'seed', { job, row });
   await panel.click('#update-now');
   await panel.waitForFunction(() =>
     document.querySelector('#update-note').textContent.includes('采集完成或暂停'),

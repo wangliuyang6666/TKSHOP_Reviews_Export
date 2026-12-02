@@ -42,6 +42,7 @@ async function check() {
     const cached = await updateState();
     if ((cached.nextCheck ?? 0) > Date.now()) {
       await chrome.alarms.create(checkAlarm, { when: cached.nextCheck! });
+      await present();
       return;
     }
     try {

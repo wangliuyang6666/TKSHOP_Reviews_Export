@@ -31,8 +31,8 @@ async function openChrome() {
     headless: true,
     pipe: true,
     userDataDir: profile,
-    enableExtensions: [extensionDir],
-    args: ['--disable-background-timer-throttling'],
+    enableExtensions: true,
+    args: ['--load-extension=' + extensionDir, '--disable-background-timer-throttling'],
   });
   const worker = await browser.waitForTarget(
     (t) => t.type() === 'service_worker' && t.url().endsWith('/worker.js'),
