@@ -313,7 +313,8 @@ try {
   // The forced check runs in the background. Wait for its result and not only for the button,
   // which is already showing when an earlier check found the same version.
   let cached;
-  for (const deadline = Date.now() + 20000; ; ) {
+  const deadline = Date.now() + 20000;
+  while (true) {
     cached = await dbOp(panel, 'tkshop-extension-updates', 'get', { key: 'state' });
     if (cached?.latest === next && cached.nextCheck > Date.now()) break;
     assert.ok(
