@@ -1,73 +1,198 @@
 # TikTok Shop Reviews Exporter
 
-从 TikTok Shop 美国站采集一个商品的买家评论，在 Chrome 侧栏按星级和图片筛选，可反复下载通用分析、Okendo 或 Judge.me CSV。支持 Chrome 120 及更新版本。
+简体中文 | [English](README.en.md)
 
-## 从采集到导出
+一个 Chrome 扩展：把 TikTok Shop 美国站某个商品的买家评论采集下来，在侧栏里按星级和买家图片筛选，导出为 CSV。可以导出用于表格分析的通用格式，也可以导出能直接导入 Okendo 或 Judge.me 的格式。
 
-1. 首次安装时，从[最新正式版](https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/releases/latest)的 Assets 下载带版本号的 `TKSHOP-Reviews-Exporter-*.zip`，解压到固定文件夹。在 Chrome 打开 `chrome://extensions`，启用「开发者模式」，点击「加载已解压的扩展程序」，选择含 `manifest.json` 的文件夹。
-2. 用买家账号打开 TikTok Shop 美国站商品页，点击扩展图标，核对来源商品并点「开始采集」。可以关闭侧栏继续采集。遇到登录或拼图验证，在商品页手动完成后点「继续采集」。关闭浏览器后可在同一商品页恢复，侧栏会说明是否需要重新核对页码。
-3. 全部页码核对完成后，选择 CSV 格式。选择 Okendo 或 Judge.me 时，粘贴 Shopify 后台单个商品的链接，核对店铺名和商品 ID。通用分析可以直接下载。
-4. 星级默认「不限」，可以多选。例如勾选 1 星、2 星和「仅带买家图片的评论」，会匹配这两个星级中有买家图片的记录。侧栏显示预计条数、筛选排除数和格式跳过原因。预检完成后，下载结果会列出 CSV 实际写入的评论数、图片链接数和跳过条数。
-5. 同一批评论可以反复换格式和筛选条件下载。切换标签页、取消下载或重启浏览器后都可以返回当前批次。采集另一个商品时，点击「开始采集当前商品并替换本批」即可替换。点击「清除本批数据」可停止当前操作，清空扩展 IndexedDB 中的评论和断点。
+<p>
+  <img src="docs/images/zh-CN/filters.png" alt="采集完成后选择格式与筛选条件" width="300" />
+  <img src="docs/images/zh-CN/filters-dark.png" alt="深色模式" width="300" />
+</p>
+
+> 这是非官方的开源工具，与 TikTok、Shopify、Okendo、Judge.me 没有关联。使用前请阅读[免责声明](#免责声明)。
+
+## 功能
+
+- **完整采集**：自动翻页读取一个商品的全部评论和买家图片，逐页核对条数，不漏不重。
+- **断点续采**：遇到登录或验证时暂停，处理完接着采；关闭侧栏甚至重启浏览器后也能继续。
+- **筛选**：按星级多选，或只保留带买家图片的评论，底部实时显示会导出多少条。
+- **三种 CSV**：通用分析、Okendo、Judge.me。同一批评论可以换格式、换条件反复导出。
+- **先审核再发布**：导入评论 App 的格式都以待审核状态写入，并在导出前检查图片能否被读取。
+- **一键更新**：新版本经过签名校验后自动安装。
+- **中文和英文界面**，支持深色模式。
+- **数据留在本地**：没有账号，没有遥测，不连接作者的服务器。详见[权限与隐私](#权限与隐私)。
+
+## 安装
+
+需要桌面版 Chrome 120 或更新版本。扩展不在 Chrome 应用商店，以"加载已解压的扩展程序"的方式安装，大约需要两分钟。
+
+1. **下载。** 打开[最新正式版](https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/releases/latest)，在 Assets 里下载 `TKSHOP-Reviews-Exporter-x.y.z.zip`。
+2. **解压到一个固定的文件夹。** 例如「文档」里新建的 `TKShopReviews`。
+   - 解压后，这个文件夹里应该直接能看到 `manifest.json`。
+   - 以后的更新会写进这个文件夹，所以装好后不要移动或删除它。
+   - 不要放在系统目录、浏览器配置目录或 Windows 的 `AppData` 里，Chrome 不允许扩展写入这些位置。
+3. **打开扩展管理页。** 在地址栏输入 `chrome://extensions` 并回车。
+4. **开启开发者模式。** 打开页面右上角的「开发者模式」开关。之后请保持开启。
+5. **加载扩展。** 点击左上角的「加载已解压的扩展程序」，选择第 2 步的文件夹。列表里出现 TikTok Shop Reviews Exporter 就装好了。
+6. **固定到工具栏。** 点击工具栏上的拼图图标，再点扩展名称旁边的图钉。
+
+点击工具栏上的扩展图标，侧栏就会打开。
+
+## 使用
+
+### 1. 打开商品页
+
+用买家账号登录 [shop.tiktok.com](https://shop.tiktok.com)，打开要采集的商品详情页（地址形如 `shop.tiktok.com/us/pdp/…`），然后点击扩展图标打开侧栏。
+
+<p>
+  <img src="docs/images/zh-CN/empty.png" alt="不在商品页时的指引" width="280" />
+  <img src="docs/images/zh-CN/start.png" alt="识别到商品，可以开始采集" width="280" />
+</p>
+
+侧栏顶部会显示识别到的商品名称和商品 ID。核对无误后进入下一步。
+
+### 2. 开始采集
+
+点击底部的「开始采集」。扩展会在商品页上自动切换排序并逐页翻页，侧栏显示已采集的条数和核对的页数。
+
+<img src="docs/images/zh-CN/collecting.png" alt="采集进行中" width="280" />
+
+- 采集期间请保持商品页的标签页打开。侧栏可以关闭，采集会继续。
+- 需要中途停下时点「暂停采集」，之后点「继续采集」。
+
+### 3. 遇到登录或验证
+
+TikTok 有时会要求登录或完成拼图验证。这时采集会自动暂停，侧栏显示提示。
+
+<img src="docs/images/zh-CN/paused.png" alt="需要在商品页完成验证" width="280" />
+
+在商品页完成验证后，回到侧栏点击「继续采集」。已采集的评论不会丢失，扩展会先核对上次的位置再往下采。
+
+### 4. 选择格式与筛选
+
+全部评论采集完成后，第 2 步和第 3 步会展开。
+
+| 格式 | 适合 | 需要额外填写 |
+| --- | --- | --- |
+| 通用分析 | 用表格分析评论，包含全部评论和原始图片链接 | 不需要 |
+| Okendo | 导入 Okendo，评论以待审核状态写入 | Shopify 目标商品链接 |
+| Judge.me | 导入 Judge.me，使用官方模板，每条最多 5 张图 | Shopify 目标商品链接 |
+
+- **Shopify 目标商品**：在 Shopify 后台打开要挂这些评论的商品，复制地址栏的链接粘贴进来，形如 `https://admin.shopify.com/store/你的店铺/products/1234567890`。侧栏会显示识别到的店铺名和商品 ID 供你核对。
+- **星级**：默认「不限」。可以多选，例如只选 4 星和 5 星。
+- **仅带买家图片的评论**：只保留附带图片的评论。
+
+每次修改，底部都会更新「预计导出 N 条评论」，第 3 步里会说明有多少条被筛选排除、多少条因为不符合该格式的要求被跳过。
+
+### 5. 导出
+
+点击底部的导出按钮，CSV 会保存到浏览器的下载目录，文件名形如 `okendo-8836000000001-2026-12-02.csv`（格式、商品 ID、日期）。
+
+Okendo 和 Judge.me 格式会先检查买家图片能否被读取。有图片读不到时，侧栏会列出来：
+
+<p>
+  <img src="docs/images/zh-CN/photos.png" alt="有图片需要处理" width="280" />
+  <img src="docs/images/zh-CN/exported.png" alt="导出完成" width="280" />
+</p>
+
+- 直接再点一次「重新检查并导出」重试；
+- 或者勾选「该条仅导正文」，这条评论只导出文字。
+
+导出完成后，提示里会写明 CSV 实际写入了多少条评论、多少个图片链接，以及跳过的条数和原因。
+
+**导入评论 App 前请先看 [导入指引](docs/import-guide.md)**，尤其是 Judge.me 需要先开启手动审核，否则评论可能在导入后直接公开发布。
+
+### 6. 再次导出、换商品、清除
+
+- **再次导出**：同一批评论可以修改格式或筛选条件后反复导出，不需要重新采集。
+- **换一个商品**：打开另一个商品页，侧栏会提示「开始采集当前商品并替换本批」。
+- **清除**：点击「清除本批数据」，确认后会删除浏览器里保存的这批评论。已下载的文件不受影响。
+
+<img src="docs/images/zh-CN/confirm.png" alt="清除前的确认" width="280" />
 
 ## 一键更新
 
-首次安装建议使用「文档」下单独的文件夹，例如 `Documents/TKShopReviews`。Chrome 会限制写入系统目录、浏览器配置目录和 Windows 的 `AppData`。
+扩展每 6 小时检查一次新版本。第一次使用前需要授权一次安装文件夹：
 
-已使用 0.1 或 0.2 系列的用户，第一次请将新版 ZIP 的内容直接覆盖到 **Chrome 原来加载的文件夹**，确认根目录仍有 `manifest.json`，然后在原扩展卡片上点击「重新加载」。沿用同一目录和原扩展可保留采集断点、已存评论及 Shopify 商品映射。[下载 v0.3.0 安装包](https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/releases/download/v0.3.0/TKSHOP-Reviews-Exporter-0.3.0.zip)
+1. 点击侧栏底部的「更新目录」，会打开设置页。
+2. 点击「选择安装文件夹」，选择安装时使用的那个文件夹，并在 Chrome 询问时允许编辑其中的文件。
 
-打开扩展侧栏，点击「设置更新目录」，选择原安装文件夹并允许读写。保持开发者模式开启。扩展每 6 小时检查公开的正式版，在图标和侧栏提醒。点击「立即更新」后，扩展校验签名、安装并自行重载。如果正在采集、预检图片或下载 CSV，此次确认会保留，任务完成或暂停后自动继续。Chrome 再次询问写入权限时，点击「授权并继续更新」。
+<img src="docs/images/zh-CN/setup.png" alt="设置更新目录" width="520" />
 
-下载中断后会自动重试。签名或磁盘写入出错时，侧栏显示原因并提供重试。新版文件单独保存，所有文件核验通过后才切换根清单。可在「管理更新目录」重新授权或纠正误选的文件夹。Chrome 120 和 121 在重启后可能需要再次授权。[Chrome 持久权限说明](https://developer.chrome.com/blog/persistent-permissions-for-the-file-system-access-api)
+之后有新版本时，侧栏顶部会出现提示，工具栏图标上显示 NEW。点击「立即更新」，扩展会校验发布签名、安装新版本并自动重新加载。
 
-## 三种 CSV
+<img src="docs/images/zh-CN/update.png" alt="有新版本时的提示" width="280" />
 
-| 格式 | 评论与字段 | 图片 |
+- 正在采集、检查图片或下载时，更新会等这一步结束后再进行。
+- 新版本的文件全部校验通过后才会切换，中途失败时原版本照常可用。
+- Chrome 再次询问写入权限时，点击「授权并继续更新」。Chrome 120 和 121 在重启后可能需要重新授权。
+- 采集断点、已保存的评论和语言设置在更新后都会保留。
+
+**从 0.1 或 0.2 版本升级**：这两个版本没有一键更新。请把新版 ZIP 的内容解压覆盖到原来的安装文件夹，在 `chrome://extensions` 里点扩展卡片上的「重新加载」，然后按上面的步骤设置更新目录。
+
+## 三种 CSV 格式
+
+| 格式 | 内容 | 图片 |
 | --- | --- | --- |
-| 通用分析 | 每条采集记录一行，包含商品名称、TikTok 商品 ID、评论 ID、用户名、评论时间、星级、评论内容、商品规格、国家或地区、图片数量、图片链接。包括纯评分、只有图片和部分字段缺失的评论。 | 保留全部原始买家图链接，同一单元格内每行一个。 |
-| Okendo | 昵称、日期、正文和 1–5 星评分齐全时导出。保留 17 个基础列，写入 `status=pending`、`isApproved=false`、`isVerifiedBuyer=false`，有明确激励标记时附加 `isIncentivized`。 | 匿名预检原图，JPEG、PNG、HEIC 使用可读原链，WebP 转成 JPEG。 |
-| Judge.me | 使用官方模板列，写入 Shopify `product_id` 和 `curated=not-yet`。正文须为 1–5,000 个字符，星级须为 1–5。日期按 `DD/MM/YYYY` 写入，缺失的可选字段留空。 | 按原顺序取最多 5 张可读 JPEG 或 PNG，WebP、HEIC 尝试转为 JPEG，多图用逗号分隔。 |
+| 通用分析 | 每条评论一行：商品名称、商品 ID、评论 ID、用户名、时间、星级、正文、规格、国家或地区、图片数量和链接 | 保留全部原始图片链接 |
+| Okendo | 昵称、日期、正文和星级齐全的评论，写入 `status=pending` | JPEG、PNG、HEIC 用原链接，WebP 转为 JPEG |
+| Judge.me | 官方模板列，写入 Shopify 商品 ID 和 `curated=not-yet` | 最多 5 张 JPEG 或 PNG，其他格式尝试转为 JPEG |
 
-通用 CSV 使用 UTF-8 BOM。来源有时间戳时写入 ISO 格式 UTC 时间，只有日期时保留日期，缺失值留空。使用 Excel 的「从文本/CSV」导入时，请将两个 ID 列指定为文本，以保留长编号的全部数字。可能被表格当成公式的用户文本会加上单引号前缀。
+字段细节、图片检查规则和 Excel 打开时的注意事项见 [docs/csv-formats.md](docs/csv-formats.md)。
 
-App 格式只预检本次匹配评论的买家图片。需要转为 JPEG 的原图会通过 wsrv.nl 转换，并验证返回的图片。普通导出遇到失败可重试，或选择「该条仅导正文」。选择「仅带买家图片的评论」后，部分图片失败就保留可用图，全部失败就跳过该条。原始链接的可用时间由来源站决定。[图片转换说明](https://wsrv.nl/docs/format)
+## 常见问题
 
-### 上传到评论 App
+**侧栏一直提示"打开 TikTok Shop 美国站的商品页"。**
+扩展只识别美国站的商品详情页，地址以 `https://shop.tiktok.com/us/pdp/` 开头。请确认当前标签页是商品页，而不是搜索结果或店铺首页。
 
-- **Okendo** 在 Settings → Import/Export 手动上传，下载报告核对 `okendoReviewImportStatus`、商品和照片。不同 TikTok 评论 ID 可能对应完全相同的公开字段，Okendo 可能将其标记为重复行。[Okendo 导入页](https://platform.okendo.io/app/settings/import_export) · [官方字段与报告说明](https://support.okendo.io/en/articles/2057320-importing-reviews-using-the-okendo-import-template)
-- **Judge.me** 在设置 → 导入评论 → 从应用导入 → Judge.me 格式上传。[Judge.me 官方字段说明](https://judge.me/help/en/articles/8415368-importing-reviews-using-judge-me-template) · [官方 CSV 样例](https://judge.me/pages/direct_import_sample.csv)
+**点了「开始采集」后提示未能连接商品页。**
+安装扩展之前就已经打开的标签页需要刷新一次。刷新商品页，确认页面上能看到评论，再点「继续采集」。
 
-**先审核再发布。** 选择 Judge.me CSV 并填入目标商品后，点击侧栏的「打开目标店铺的审核设置」。在 Judge.me 的「发布与审核 → 自动发布条件」选择「手动审核所有新收到的评论」，保存弹窗并保存设置页。回到评论列表确认「自动发布：关闭」。这是店铺级设置。CSV 保留 `curated=not-yet`，导入后在后台显示「已隐藏」，可在核对正文和图片后手动发布。开启自动发布时，这个字段会沿用店铺的发布条件，单独增加 `status=Pending` 也无法覆盖。[Judge.me 审核状态说明](https://judge.me/help/en/articles/8368681-publishing-and-hiding-reviews)
+**采集停在"采集已暂停"。**
+侧栏的提示会说明原因。最常见的是需要在商品页登录或完成验证，处理后点「继续采集」即可。
 
-**Judge.me 的买家附图**在评论创建后由后台另行抓取。插件会检查后台大图重新编码后的链接。需要简化 TikTok 图片地址时，只有去掉参数后仍能读到完全相同的图片字节，才会使用简化地址生成 JPEG 链接。大图校验失败时，可以重试、仅导正文，或在仅带图模式下跳过。导入日志显示成功时，图片可能仍在排队。客服建议保留一条已隐藏的带图样本至少 15 分钟，再打开评论逐张核对。届时附图仍为 0，可以凭导入日志中的文件名和时间请支持查询抓取结果。
+**导出按钮是灰色的。**
+选择 Okendo 或 Judge.me 时需要先填入有效的 Shopify 目标商品链接；或者当前筛选条件下预计导出 0 条，请调整星级或格式。
 
-2026-12-01 的实店验收中，开启自动发布时，两次单条导入都直接发布。改为手动审核后，修正版正确关联目标商品，五星评论正文一致，后台显示「已隐藏」。约三分半钟后在评论中打开了 1 张 300 × 300 的买家照片，JPEG 的 9,200 个字节与导出前逐字节一致。保留满 15 分钟后再次打开大图，随后撤销测试批次，确认评论列表恢复为 0。
+**用 Excel 打开后长编号变成了科学计数法。**
+请用 Excel 的「数据 → 从文本/CSV」导入，并把商品 ID 和评论 ID 两列指定为文本。
 
-## 开发与验收
+**界面是英文，想换成中文。**
+界面默认跟随 Chrome 的语言。在侧栏底部的语言菜单里选择「简体中文」。
 
-开发使用 Node.js 24、npm、TypeScript 和 Vite。运行以下命令构建可直接加载的 `dist/`，安装 ZIP 生成在 `release/`。
+**更新提示需要重新授权。**
+Chrome 可能收回文件夹的写入权限。点击「授权并继续更新」，或在「更新目录」里重新选择安装文件夹。
 
-```sh
-npm ci
-npm run typecheck
-npm test
-npm run package
-```
+其他问题请[提交 issue](https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/issues/new/choose)。请不要粘贴真实的买家评论或店铺链接。
 
-设置 `CHROME_BIN` 为 Chrome for Testing 可执行文件的绝对路径后，运行 `npm run test:browser`。测试会创建临时浏览器配置，使用合成商品、评论和图片，用 92 条数据核对三种 CSV、星级与带图筛选、图片失败、连续下载、取消下载、批次替换以及验证和分页断点恢复。
+## 权限与隐私
 
-运行 `npm run package` 后，使用同一 `CHROME_BIN` 运行 `node tests/update-browser.mjs`，验证临时安装目录绑定、重启后的权限、任务等待、磁盘更新和新版本导出。自动化使用测试密钥、临时浏览器配置和真实目录句柄来模拟系统选择与授权。
+- 采集到的评论只保存在你的浏览器里，导出的 CSV 只保存到你的下载目录。
+- 扩展没有账号系统，不收集使用数据，不连接作者运营的任何服务器。
+- 只有三类对外请求：导出 Okendo 或 Judge.me 格式时读取 TikTok 图片服务器上的买家图片以确认可用；把需要转换格式的图片链接交给开源图片服务 [wsrv.nl](https://wsrv.nl/) 转成 JPEG；从 GitHub 检查和下载新版本。
+- 扩展不直接调用 TikTok 的接口，只读取你打开的商品页自己加载的评论内容。
 
-维护者发布时，同步修改扩展清单、npm 包和锁文件中的三段版本号。代码合入 `main` 后推送对应的 `vX.Y.Z` 标签。GitHub Actions 在 Windows 和 macOS 验收，随后由 `main` 上的发布工作流核对标签提交和验收记录，从 `release` 环境读取密钥，为同一份安装包签名。草稿附件通过校验后才会发布。若签名或上传中断，可在「Publish signed release」中输入原标签构建的运行 ID 重试。可从正式 Release 下载 ZIP、`update.json` 和 `update.sig` 到同一目录，运行 `node scripts/release.mjs verify <目录> <版本号>`，使用内置公钥独立验签。
+每一项权限和域名的用途见 [docs/privacy.md](docs/privacy.md)。
 
-| 需要维护的部分 | 主要文件 |
-| --- | --- |
-| 商品页控件、普通页面请求及响应结构 | `src/page.ts`、`src/capture.ts`、`src/source.ts` |
-| 任务、断点、下载生命周期 | `src/worker.ts`、`src/storage.ts`、`src/offscreen.ts` |
-| 评论模型与采集完整性 | `src/core.ts` |
-| 格式注册、筛选、图片预检与 CSV | `src/formats.ts`、`src/export.ts`、`src/media.ts` |
-| 侧栏 | `panel.html`、`src/panel.ts`、`src/panel.css` |
+## 免责声明
 
-开发机可用 Google 官方 `chrome-extensions`、`modern-web-guidance` Skills 和 Chrome DevTools MCP 的 `--categoryExtensions` 在 Chrome 中加载、重载并测试扩展。`--autoConnect` 用于开发机经授权的已登录会话。真实 CSV、浏览器网络记录和发行包均已加入 Git 忽略规则。 [Google 开发指南](https://developer.chrome.com/docs/extensions/ai/build-with-ai) · [扩展调试指南](https://developer.chrome.com/docs/devtools/agents/extensions)
+- 本项目是非官方的开源工具，与 TikTok、Shopify、Okendo、Judge.me 及其关联公司没有任何关系，也未获得它们的认可。相关名称和商标归各自所有者所有。
+- 评论的文字和图片可能受著作权和平台服务条款保护。是否可以采集、保存、转载或在你的店铺展示这些内容，请自行确认，并取得必要的授权。
+- 许多国家和地区对消费者评论的真实性有法律要求。请不要用本工具制造、搬运或展示虚假或误导性的评论。
+- 使用本工具产生的一切后果由使用者自行承担。软件按"现状"提供，不附带任何担保，详见 [LICENSE](LICENSE)。
 
-接入其他评论 App 时，在 `src/formats.ts` 注册格式名称、目标商品要求、行资格、图片规则及列映射，并用官方模板添加测试。发布验收使用测试商品导入一条带图评论，核对导入日志、实际商品、审核状态和照片后再决定批量导入。
+## 参与贡献
+
+欢迎提交问题、建议和代码。请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+- 代码结构：[docs/architecture.md](docs/architecture.md)
+- 开发与测试：[docs/development.md](docs/development.md)
+- 发布流程：[docs/release.md](docs/release.md)
+- 版本变化：[CHANGELOG.md](CHANGELOG.md)
+- 安全问题：[SECURITY.md](SECURITY.md)
+
+这个项目的开发大量使用 AI coding agent。[AGENTS.md](AGENTS.md) 写明了 agent 需要知道的命令、约束和必须由人确认的操作，用 agent 参与贡献前请让它先读这份文件。
+
+## 许可证
+
+[MIT](LICENSE)
