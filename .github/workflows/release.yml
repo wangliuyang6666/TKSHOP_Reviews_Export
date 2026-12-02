@@ -1,7 +1,9 @@
 name: Check and release
+# Pull requests are checked before they merge, and main only accepts pull requests that are
+# up to date with it, so a merged commit has already been checked. Tags are checked again
+# because the signed release is built from that run.
 on:
   push:
-    branches: [main]
     tags: ['v*']
   pull_request:
 permissions:
@@ -10,6 +12,8 @@ permissions:
 jobs:
   source:
     runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -22,6 +26,23 @@ jobs:
           [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           git merge-base --is-ancestor HEAD origin/main
           test "$GITHUB_REF_NAME" = "v$(node -p "require('./public/manifest.json').version")"
+      # A pull request that only touches prose needs no build or browser run. The test jobs
+      # still start and report, so the checks main requires are always present.
+      - name: Decide whether the build and browser checks are needed
+        id: changes
+        shell: bash
+        run: |
+          set -eu
+          code=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            files=$(git diff --name-only "origin/$GITHUB_BASE_REF...HEAD")
+            other=$(grep -vE -f .github/prose-paths.txt <<<"$files" || true)
+            if [ -n "$files" ] && [ -z "$other" ]; then
+              code=false
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Build and browser checks needed: $code"
 
   test:
     needs: source
@@ -30,46 +51,60 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      CODE: ${{ needs.source.outputs.code }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: env.CODE == 'true'
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: env.CODE == 'true'
         with:
           node-version: 24
           cache: npm
       - run: npm ci
+        if: env.CODE == 'true'
       - run: npm run format:check
+        if: env.CODE == 'true'
       - run: npm run typecheck
+        if: env.CODE == 'true'
       - run: npm test
+        if: env.CODE == 'true'
       - run: npm run package
+        if: env.CODE == 'true'
       - name: Verify released clients accept this package
+        if: env.CODE == 'true'
         run: node --test tests/package.test.mjs
       - uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2
+        if: env.CODE == 'true'
         id: chrome
         with:
           chrome-version: '152.0.7977.42'
       - name: Verify review export and signed update
+        if: env.CODE == 'true'
         env:
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
         run: node tests/update-browser.mjs
         shell: bash
       - name: Verify updates from published releases
+        if: env.CODE == 'true'
         env:
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
         run: node scripts/verify-browser.mjs upgrades
         shell: bash
       - name: Verify the English interface
+        if: env.CODE == 'true'
         env:
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
           TKSHOP_TEST_LOCALE: en
         run: node tests/browser.mjs
         shell: bash
       - uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2
-        if: runner.os == 'Windows'
+        if: env.CODE == 'true' && runner.os == 'Windows'
         id: minimum
         with:
           chrome-version: '120.0.6099.109'
       - name: Verify minimum supported Chrome
-        if: runner.os == 'Windows'
+        if: env.CODE == 'true' && runner.os == 'Windows'
         timeout-minutes: 5
         env:
           CHROME_BIN: ${{ steps.minimum.outputs.chrome-path }}

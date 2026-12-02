@@ -23,7 +23,7 @@ npm run format          # 用 Prettier 格式化
 | `panel.html`、`setup.html`、`src/panel*.ts`、`src/update-ui.ts`、`src/update-setup.ts`、`src/styles/`、`src/i18n/` | 另加 `npm run verify:browser` |
 | `src/worker.ts`、`src/page.ts`、`src/capture.ts`、`src/storage.ts`、`src/core.ts` | 另加 `npm run verify:browser` |
 | `src/update-*.ts`、`scripts/build.mjs`、`scripts/package.mjs`、`public/manifest.json` | 另加 `npm run verify:browser`，并说明对已安装用户的影响 |
-| 只改文档 | `npm run verify` 中的格式检查即可 |
+| 只改文档（根目录的 `.md`、`docs/`、`.claude/` 下的 `.md`） | 不需要本地验证。CI 会跳过构建和浏览器测试，十几秒完成 |
 
 没有跑的检查要在汇报里写明，不要写成"已验证"。
 
@@ -67,7 +67,8 @@ npm run format          # 用 Prettier 格式化
    - 改了界面后重新生成配图：`npm run build && node scripts/screenshots.mjs`，加 `--all-dark` 可以检查每个状态的深色效果。
 7. **最低支持 Chrome 120。** 不能用的 CSS：`light-dark()`、锚点定位、`field-sizing`、`interpolate-size`、`scrollbar-color`。不能用的 JS：迭代器助手、`Set.prototype.union` 等集合方法、`Array.fromAsync`。构建只降级语法，不补 API。
 8. **权限只能有意修改。** `public/manifest.json` 的 `permissions`、`host_permissions`、内容脚本匹配范围有快照测试。修改它们需要维护者同意，并同步更新 README 和 [docs/privacy.md](docs/privacy.md)。
-9. **版本号在三个文件里一致**：`package.json`、`package-lock.json`、`public/manifest.json`。用 `node scripts/bump-version.mjs <版本>` 修改。
+9. **版本号在三个文件里一致**：`package.json`、`package-lock.json`、`public/manifest.json`。用 `node scripts/bump-version.mjs <版本>` 修改，它同时把当前已发布的版本加入升级测试。
+10. **所有改动经 PR 进入 `main`。** `main` 只接受基于它最新提交、且 `source` 和两个 `test` 检查通过的 PR，没有人可以绕过。合并后不会再跑一遍，所以不要靠"合并后再看"。
 
 ## 需要维护者本人确认的操作
 

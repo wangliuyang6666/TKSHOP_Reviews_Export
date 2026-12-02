@@ -34,7 +34,7 @@ npm run verify:browser
 
 ## 提交改动
 
-1. 从 `main` 新建分支。一个 PR 只做一件事。
+1. 从 `main` 新建分支。一个 PR 只做一件事。只改文档的 PR 会跳过构建和浏览器测试，很快就能合并。
 2. 改动涉及界面、采集、导出或更新时，除了 `npm run verify` 还要跑 `npm run verify:browser`。对照表在 [AGENTS.md](AGENTS.md#改了什么就跑什么)。
 3. 用户能感知的变化写进 [CHANGELOG.md](CHANGELOG.md) 的 `Unreleased`。
 4. 提交信息用英文，一行祈使句，说明改动的效果。

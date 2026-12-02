@@ -24,6 +24,8 @@ npm run verify
 | `npm run verify:browser` | 全部浏览器端到端测试 |
 | `npm run format` | 用 Prettier 格式化 |
 
+只改文档的 PR 不需要这些：CI 判断出 PR 只动了文档后会跳过构建和浏览器测试，详见 [release.md](release.md#什么时候跑哪些检查)。
+
 ## 在 Chrome 里试用开发版
 
 1. `npm run build`。
