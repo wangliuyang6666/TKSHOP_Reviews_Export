@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TikTok Shop Reviews Exporter",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "minimum_chrome_version": "120",
   "description": "采集 TikTok Shop 美国站商品评论，按星级和买家图片筛选，导出通用分析、Okendo 或 Judge.me CSV。",
   "icons": {
@@ -27,6 +27,10 @@
     "alarms"
   ],
   "host_permissions": [
+    "https://api.github.com/*",
+    "https://github.com/*",
+    "https://release-assets.githubusercontent.com/*",
+    "https://objects.githubusercontent.com/*",
     "https://shop.tiktok.com/*",
     "https://*.ttcdn-us.com/*",
     "https://*.tiktokcdn.com/*",

@@ -1,0 +1,335 @@
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { unzipSync, zipSync } from 'fflate';
+import puppeteer from 'puppeteer-core';
+import { digest, packageName, repository } from '../src/update-package.ts';
+import { signingPublicKey } from '../src/update-key.ts';
+import { defaultOptions } from '../src/formats.ts';
+import { sampleRow, sourceId, targetId } from './fixtures.ts';
+
+const executablePath = process.env.CHROME_BIN;
+if (!executablePath) throw Error('Set CHROME_BIN to Chrome for Testing');
+const tmp = await realpath(await mkdtemp(join(tmpdir(), 'tkshop-update-browser-')));
+const folder = join(tmp, 'extension'),
+  profile = join(tmp, 'profile');
+const base = JSON.parse(await readFile('dist/manifest.json', 'utf8')).version;
+const next = base.replace(/\d+$/, (n) => String(Number(n) + 1));
+const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+const testKey = keys.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
+const original = unzipSync(await readFile(join('release', packageName(base))));
+const future = {};
+let browser, id, setup, panel;
+const row = { ...sampleRow(), ordinal: 0 };
+const job = {
+  id: 'update-test',
+  revision: 3,
+  tab: -1,
+  source: { id: sourceId, title: 'Fixture' },
+  target: { id: targetId, shop: 'fixture' },
+  options: defaultOptions(),
+  phase: 'collecting',
+  page: 1,
+  total: 2,
+  count: 1,
+  lastIds: [row.id],
+  counts: { eligible: 1, ratingsOnly: 0, invalid: 0, photos: 0 },
+  note: '',
+  issues: [],
+  omit: [],
+};
+const bindings = new Map();
+let zipDownloads = 0;
+
+async function open() {
+  browser = await puppeteer.launch({
+    executablePath,
+    pipe: true,
+    headless: true,
+    enableExtensions: true,
+    userDataDir: profile,
+    args: ['--load-extension=' + folder],
+  });
+  const manager = await browser.newPage();
+  await manager.goto('chrome://extensions/');
+  await manager.waitForFunction(() =>
+    document
+      .querySelector('extensions-manager')
+      ?.shadowRoot?.querySelector('extensions-toolbar')
+      ?.shadowRoot?.querySelector('#devMode'),
+  );
+  await manager.evaluate(() => {
+    const toggle = document
+      .querySelector('extensions-manager')
+      .shadowRoot.querySelector('extensions-toolbar')
+      .shadowRoot.querySelector('#devMode');
+    if (!toggle.checked) toggle.click();
+  });
+  const worker = await browser.waitForTarget(
+    (t) => t.type() === 'service_worker' && t.url().endsWith('/worker.js'),
+  );
+  const loadedId = new URL(worker.url()).hostname;
+  if (id) assert.equal(loadedId, id);
+  id = loadedId;
+  const cdp = await worker.createCDPSession();
+  await cdp.send('Fetch.enable', {
+    patterns: [{ urlPattern: 'https://api.github.com/*' }, { urlPattern: 'https://github.com/*' }],
+  });
+  cdp.on('Fetch.requestPaused', async (event) => {
+    const path = new URL(event.request.url).pathname;
+    const name = path.split('/').at(-1);
+    const payload = bindings.get(name);
+    if (name === packageName(next)) zipDownloads++;
+    await cdp
+      .send('Fetch.fulfillRequest', {
+        requestId: event.requestId,
+        responseCode: payload ? 200 : 404,
+        responseHeaders: [{ name: 'Content-Type', value: 'application/octet-stream' }],
+        body: Buffer.from(payload ?? '').toString('base64'),
+      })
+      .catch(() => {});
+  });
+  setup = await browser.newPage();
+  await setup.goto('chrome-extension://' + id + '/versions/' + base + '/setup.html');
+  await manager.close();
+}
+async function setWriteDecision(value) {
+  const path = join(profile, 'Default', 'Preferences');
+  const prefs = JSON.parse(await readFile(path, 'utf8'));
+  prefs.profile.default_content_setting_values.file_system_write_guard = value;
+  await writeFile(path, JSON.stringify(prefs));
+}
+async function dbOp(page, dbName, op, data) {
+  return page.evaluate(
+    async (dbName, op, data) => {
+      const db = await new Promise((res, rej) => {
+        const r = indexedDB.open(dbName);
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+      try {
+        return await new Promise((res, rej) => {
+          const tx = db.transaction(
+            op === 'batch' || op === 'seed' ? ['job', 'reviews'] : ['updates'],
+            'readwrite',
+          );
+          let value;
+          if (op === 'seed') {
+            tx.objectStore('job').put(data.job, 'active');
+            tx.objectStore('reviews').put(data.row);
+          } else if (op === 'batch') {
+            const a = tx.objectStore('job').get('active'),
+              b = tx.objectStore('reviews').getAll();
+            tx.oncomplete = () => res({ job: a.result, rows: b.result });
+            return;
+          } else {
+            const store = tx.objectStore('updates');
+            const r = store.get(data.key);
+            r.onsuccess = () => {
+              value = r.result;
+              if (op === 'stale') store.put({ ...value, nextCheck: 0 }, 'state');
+            };
+          }
+          tx.oncomplete = () => res(value);
+          tx.onabort = () => rej(tx.error);
+        });
+      } finally {
+        db.close();
+      }
+    },
+    dbName,
+    op,
+    data,
+  );
+}
+async function chooseDirectory() {
+  // WebDriver cannot drive the OS directory picker. Supply the same real disk handle
+  // Chrome issues for a user dropping this temporary folder. The production binding
+  // UI still requests access, verifies the marker, and persists the real handle.
+  await setup.evaluate(() => {
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      window.testSelection = e.dataTransfer.items[0].getAsFileSystemHandle();
+    });
+    window.showDirectoryPicker = async (options) => {
+      const dir = await window.testSelection;
+      if (!dir || (await dir.requestPermission({ mode: options.mode })) !== 'granted')
+        throw Error('Test folder authorization failed');
+      return dir;
+    };
+  });
+  const cdp = await setup.createCDPSession();
+  const data = { items: [], files: [folder], dragOperationsMask: 1 };
+  for (const type of ['dragEnter', 'dragOver', 'drop'])
+    await cdp.send('Input.dispatchDragEvent', { type, x: 35, y: 45, data });
+  await setup.waitForFunction(() => !!window.testSelection);
+  await setup.click('#choose-folder');
+  await setup.waitForFunction(
+    () => document.querySelector('#folder-status').textContent.includes('已授权'),
+    { timeout: 12000 },
+  );
+}
+async function openPanel(version) {
+  panel = await browser.newPage();
+  await panel.goto('chrome-extension://' + id + '/versions/' + version + '/panel.html');
+}
+try {
+  for (const [path, originalBytes] of Object.entries(original)) {
+    const bytes = path.endsWith('.js')
+      ? Buffer.from(Buffer.from(originalBytes).toString().replaceAll(signingPublicKey, testKey))
+      : originalBytes;
+    await mkdir(dirname(join(folder, path)), { recursive: true });
+    await writeFile(join(folder, path), bytes);
+    const nextPath = path.replace('versions/' + base + '/', 'versions/' + next + '/');
+    future[nextPath] =
+      path === 'manifest.json'
+        ? Buffer.from(Buffer.from(bytes).toString().replaceAll(base, next))
+        : bytes;
+  }
+  const zip = zipSync(future);
+  const metadata = Buffer.from(
+    JSON.stringify({
+      product: repository,
+      version: next,
+      asset: packageName(next),
+      size: zip.length,
+      sha256: await digest(zip),
+    }),
+  );
+  bindings.set(packageName(next), zip);
+  bindings.set('update.json', metadata);
+  bindings.set(
+    'update.sig',
+    sign('sha256', metadata, { key: keys.privateKey, dsaEncoding: 'ieee-p1363' }),
+  );
+  bindings.set(
+    'latest',
+    JSON.stringify({
+      tag_name: 'v' + next,
+      assets: [...bindings.keys()].map((name) => ({ name })),
+    }),
+  );
+  await mkdir(join(profile, 'Default'), { recursive: true });
+  // This disposable profile supplies the browser permission decision for CI only.
+  await writeFile(
+    join(profile, 'Default', 'Preferences'),
+    JSON.stringify({
+      profile: {
+        default_content_setting_values: { file_system_write_guard: 1, file_system_read_guard: 1 },
+      },
+    }),
+  );
+  await open();
+  await chooseDirectory();
+  await browser.close();
+  await setWriteDecision(2);
+  await open();
+  await setup.waitForFunction(() => !document.querySelector('#restore-permission').hidden);
+  await browser.close();
+  await setWriteDecision(1);
+  await open();
+  const grant = await setup.evaluate(async () => {
+    const db = await new Promise((res) => {
+      const r = indexedDB.open('tkshop-extension-updates');
+      r.onsuccess = () => res(r.result);
+    });
+    const handle = await new Promise((res) => {
+      const r = db.transaction('updates').objectStore('updates').get('folder');
+      r.onsuccess = () => res(r.result);
+    });
+    db.close();
+    return [handle.kind, await handle.queryPermission({ mode: 'readwrite' })];
+  });
+  assert.deepEqual(grant, ['directory', 'granted']);
+  await openPanel(base);
+  await panel.waitForFunction(() =>
+    document.querySelector('#update-version').textContent.includes('v'),
+  );
+  job.tab = await setup.evaluate(async () => (await chrome.tabs.getCurrent()).id);
+  await dbOp(panel, 'tkshop-review-task', 'seed', { job, row });
+  // Allow any startup check that began before the DevTools fixture was attached to drain.
+  await panel.evaluate(() => navigator.locks.request('tk-update-check', () => {}));
+  await dbOp(panel, 'tkshop-extension-updates', 'stale', { key: 'state' });
+  await panel.evaluate(() => chrome.runtime.sendMessage({ channel: 'tk-update', action: 'open' }));
+  await panel.waitForFunction(() => !document.querySelector('#update-now').hidden);
+  await panel.click('#update-now');
+  await panel.waitForFunction(() =>
+    document.querySelector('#update-note').textContent.includes('采集完成或暂停'),
+  );
+  await panel.evaluate(
+    (version) => chrome.runtime.sendMessage({ channel: 'tk-update', action: 'confirm', version }),
+    next,
+  );
+  assert.equal(zipDownloads, 0);
+  const pause = await panel.evaluate(
+    (job) =>
+      chrome.runtime.sendMessage({
+        channel: 'tk-panel',
+        action: 'pause',
+        id: job.id,
+        revision: job.revision,
+        tab: job.tab,
+      }),
+    job,
+  );
+  assert.equal(pause.ok, true, pause.error);
+  const expected = 'chrome-extension://' + id + '/versions/' + next + '/worker.js';
+  await browser.waitForTarget((t) => t.type() === 'service_worker' && t.url() === expected, {
+    timeout: 30000,
+  });
+  await openPanel(next);
+  await panel.waitForFunction(
+    (v) => document.querySelector('#update-note').textContent.includes('已成功更新到 v' + v),
+    { timeout: 15000 },
+    next,
+  );
+  const saved = await dbOp(panel, 'tkshop-review-task', 'batch', {});
+  assert.deepEqual(saved.rows, [row]);
+  assert.deepEqual(saved.job, {
+    ...job,
+    phase: 'paused',
+    revision: job.revision + 1,
+    note: '已暂停，可以在原商品页继续。',
+  });
+  assert.equal(JSON.parse(await readFile(join(folder, 'manifest.json'), 'utf8')).version, next);
+  assert.equal(
+    JSON.parse(
+      (await dbOp(panel, 'tkshop-extension-updates', 'get', { key: 'previous-manifest' })).manifest,
+    ).version,
+    base,
+  );
+  assert.equal(zipDownloads, 1);
+  console.log(
+    'Signed disk update passed on ' +
+      process.platform +
+      ': authorized folder survived restart; one click advanced ' +
+      base +
+      ' to ' +
+      next +
+      '; extension ID, batch, checkpoint and target survived.',
+  );
+  await browser.close();
+  browser = undefined;
+  // Exercise all three exporters using the installed target version.
+  execFileSync(process.execPath, ['tests/browser.mjs'], {
+    env: { ...process.env, TKSHOP_TEST_EXTENSION_DIR: folder },
+    stdio: 'inherit',
+  });
+} catch (e) {
+  for (const page of [setup, panel]) {
+    if (page && !page.isClosed())
+      console.error(
+        await page
+          .evaluate(() => document.querySelector('#folder-status, #update-note')?.textContent)
+          .catch(() => 'closed'),
+      );
+  }
+  throw e;
+} finally {
+  await browser?.close();
+  await rm(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+}

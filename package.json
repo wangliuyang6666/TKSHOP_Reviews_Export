@@ -1,6 +1,6 @@
 {
   "name": "tkshop-reviews-exporter",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,5 +17,8 @@
     "puppeteer-core": "25.8.0",
     "typescript": "7.0.2",
     "vite": "8.4.0"
+  },
+  "dependencies": {
+    "fflate": "0.8.3"
   }
 }

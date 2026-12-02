@@ -68,6 +68,20 @@ form#start-form {
   line-height: 1.45;
   display: block;
 }
+.update-box {
+  background: #e9f2ed;
+  border: 1px solid #c7dace;
+  border-radius: 10px;
+  padding: 10px 13px;
+}
+.update-box .quiet {
+  min-height: 32px;
+  padding: 2px 5px;
+  color: #165846;
+}
+.update-box .hint:empty {
+  display: none;
+}
 .source-box small {
   display: block;
   color: #536861;

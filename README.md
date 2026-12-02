@@ -4,11 +4,19 @@
 
 ## 从采集到导出
 
-1. 将内部安装包解压到固定文件夹。在 Chrome 打开 `chrome://extensions`，启用「开发者模式」，点击「加载已解压的扩展程序」，选择含 `manifest.json` 的文件夹。升级已有扩展时，将新版文件解压到原来加载的目录，再点击原扩展的「重新加载」，即可沿用先前的商品映射和采集断点。
+1. 首次安装时，从[最新正式版](https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/releases/latest)的 Assets 下载带版本号的 `TKSHOP-Reviews-Exporter-*.zip`，解压到固定文件夹。在 Chrome 打开 `chrome://extensions`，启用「开发者模式」，点击「加载已解压的扩展程序」，选择含 `manifest.json` 的文件夹。
 2. 用买家账号打开 TikTok Shop 美国站商品页，点击扩展图标，核对来源商品并点「开始采集」。可以关闭侧栏继续采集。遇到登录或拼图验证，在商品页手动完成后点「继续采集」。关闭浏览器后可在同一商品页恢复，侧栏会说明是否需要重新核对页码。
 3. 全部页码核对完成后，选择 CSV 格式。选择 Okendo 或 Judge.me 时，粘贴 Shopify 后台单个商品的链接，核对店铺名和商品 ID。通用分析可以直接下载。
 4. 星级默认「不限」，可以多选。例如勾选 1 星、2 星和「仅带买家图片的评论」，会匹配这两个星级中有买家图片的记录。侧栏显示预计条数、筛选排除数和格式跳过原因。预检完成后，下载结果会列出 CSV 实际写入的评论数、图片链接数和跳过条数。
 5. 同一批评论可以反复换格式和筛选条件下载。切换标签页、取消下载或重启浏览器后都可以返回当前批次。采集另一个商品时，点击「开始采集当前商品并替换本批」即可替换。点击「清除本批数据」可停止当前操作，清空扩展 IndexedDB 中的评论和断点。
+
+## 一键更新
+
+已使用 0.1 或 0.2 系列的用户，第一次请将新版 ZIP 的内容直接覆盖到 **Chrome 原来加载的文件夹**，确认根目录仍有 `manifest.json`，然后在原扩展卡片上点击「重新加载」。沿用同一目录和原扩展可保留采集断点、已存评论及 Shopify 商品映射。[下载 v0.3.0 安装包](https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/releases/download/v0.3.0/TKSHOP-Reviews-Exporter-0.3.0.zip)
+
+打开扩展侧栏，点击「设置更新目录」，选择原安装文件夹并允许读写。保持开发者模式开启。扩展每 6 小时检查公开的正式版，在图标和侧栏提醒。点击「立即更新」后，扩展校验签名、安装并自行重载。如果正在采集、预检图片或下载 CSV，此次确认会保留，任务完成或暂停后自动继续。Chrome 再次询问写入权限时，点击「授权并继续更新」。
+
+下载中断后会自动重试。签名或磁盘写入出错时，侧栏显示原因并提供重试。新版文件单独保存，所有文件核验通过后才切换根清单。可在「管理更新目录」重新授权或纠正误选的文件夹。Chrome 120 和 121 在重启后可能需要再次授权。[Chrome 持久权限说明](https://developer.chrome.com/blog/persistent-permissions-for-the-file-system-access-api)
 
 ## 三种 CSV
 
@@ -35,7 +43,7 @@ App 格式只预检本次匹配评论的买家图片。需要转为 JPEG 的原�
 
 ## 开发与验收
 
-开发使用 Node.js 24、npm、TypeScript 和 Vite。运行以下命令构建可直接加载的 `dist/`，生成的内部 ZIP 在 `release/`。
+开发使用 Node.js 24、npm、TypeScript 和 Vite。运行以下命令构建可直接加载的 `dist/`，安装 ZIP 生成在 `release/`。
 
 ```sh
 npm ci
@@ -45,6 +53,10 @@ npm run package
 ```
 
 设置 `CHROME_BIN` 为 Chrome for Testing 可执行文件的绝对路径后，运行 `npm run test:browser`。测试会创建临时浏览器配置，使用合成商品、评论和图片，用 92 条数据核对三种 CSV、星级与带图筛选、图片失败、连续下载、取消下载、批次替换以及验证和分页断点恢复。
+
+运行 `npm run package` 后，使用同一 `CHROME_BIN` 运行 `node tests/update-browser.mjs`，验证临时安装目录绑定、重启后的权限、任务等待、磁盘更新和新版本导出。自动化使用测试密钥、临时浏览器配置和真实目录句柄来模拟系统选择与授权。
+
+维护者发布时，同步修改扩展清单、npm 包和锁文件中的三段版本号。代码合入 `main` 后推送对应的 `vX.Y.Z` 标签。GitHub Actions 在 Windows 和 macOS 验收后，从 `release` 环境读取签名密钥，校验草稿附件并发布 ZIP、`update.json` 和 `update.sig`。可从正式 Release 下载这三个附件到同一目录，运行 `node scripts/release.mjs verify <目录> <版本号>`，使用内置公钥独立验签。
 
 | 需要维护的部分 | 主要文件 |
 | --- | --- |

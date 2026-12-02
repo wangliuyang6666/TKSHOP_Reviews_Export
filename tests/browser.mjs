@@ -8,6 +8,8 @@ import { originalA, originalB, packet, sourceId, targetId } from './fixtures.ts'
 import { OKENDO_HEADERS } from '../src/formats.ts';
 
 const executablePath = process.env.CHROME_BIN;
+const extensionDir = resolve(process.env.TKSHOP_TEST_EXTENSION_DIR ?? 'dist');
+const manifest = JSON.parse(await readFile(join(extensionDir, 'manifest.json'), 'utf8'));
 if (!executablePath) throw new Error('Set CHROME_BIN to the Chrome for Testing executable.');
 const profile = await mkdtemp(join(tmpdir(), 'reviews-profile-'));
 const downloads = await mkdtemp(join(tmpdir(), 'reviews-downloads-'));
@@ -29,7 +31,7 @@ async function openChrome() {
     headless: true,
     pipe: true,
     userDataDir: profile,
-    enableExtensions: [resolve('dist')],
+    enableExtensions: [extensionDir],
     args: ['--disable-background-timer-throttling'],
   });
   const worker = await browser.waitForTarget(
@@ -104,7 +106,7 @@ function allowDownload() {
 }
 async function openPanel() {
   panel = await browser.newPage();
-  await panel.goto('chrome-extension://' + extensionId + '/panel.html');
+  await panel.goto('chrome-extension://' + extensionId + '/' + manifest.side_panel.default_path);
   await shopPage.bringToFront();
   await panel.waitForFunction(
     (id) => document.querySelector('#source-id').textContent.includes(id),

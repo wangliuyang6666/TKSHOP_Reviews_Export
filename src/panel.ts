@@ -1,3 +1,4 @@
+import './update-ui.ts';
 import { parseTarget, problem, type Job, type Source } from './core.ts';
 
 import { formats, skipSummary, type ExportFormat, type ExportReport } from './formats.ts';

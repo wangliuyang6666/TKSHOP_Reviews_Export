@@ -1,0 +1,108 @@
+name: Check and release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Verify stable release tag on main
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          set -eu
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./public/manifest.json').version")"
+
+  test:
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run package
+      - uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2
+        id: chrome
+        with:
+          chrome-version: '152.0.7977.42'
+      - name: Verify review export and signed update
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          node tests/browser.mjs
+          node tests/update-browser.mjs
+        shell: bash -e {0}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.ref_type == 'tag' && runner.os == 'macOS'
+        with:
+          name: tested-package
+          path: release/*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: test
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    environment: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release-${{ github.ref }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: tested-package
+          path: release
+      - name: Sign tested package
+        env:
+          UPDATE_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY }}
+        run: node scripts/release.mjs sign
+      - name: Verify uploaded assets and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          asset="TKSHOP-Reviews-Exporter-$version.zip"
+          verify_uploaded() {
+            mkdir -p "$RUNNER_TEMP/signed-release"
+            gh release download "$tag" --dir "$RUNNER_TEMP/signed-release" --pattern "$asset" --pattern update.json --pattern update.sig
+            node scripts/release.mjs verify "$RUNNER_TEMP/signed-release" "$version"
+            cmp "release/$asset" "$RUNNER_TEMP/signed-release/$asset"
+          }
+          if ! draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            gh release create "$tag" --verify-tag --draft --title "$tag" --notes "首次启用更新时，将下方安装 ZIP 解压至原安装目录，重新加载扩展并设置更新目录。已启用的用户可在侧栏点击「立即更新」。"
+          elif [[ "$draft" == false ]]; then
+            verify_uploaded
+            exit 0
+          fi
+          gh release upload "$tag" "release/$asset" release/update.json release/update.sig --clobber
+          verify_uploaded
+          gh release edit "$tag" --draft=false --latest

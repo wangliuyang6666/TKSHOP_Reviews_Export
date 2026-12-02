@@ -28,6 +28,9 @@ import {
   startJob,
 } from './storage.ts';
 import type { PageCommand } from './page.ts';
+import { enableUpdates, guardTask, pageURL, wakeUpdate } from './update-runtime.ts';
+
+enableUpdates();
 
 const wait = (time: number) => new Promise<void>((resolve) => setTimeout(resolve, time));
 const watch = 'tk-active-task';
@@ -58,6 +61,7 @@ async function phase(expected: Job, patch: Partial<Job>) {
     return { ...job, ...patch };
   });
   tell();
+  if (next.phase === 'ready' || next.phase === 'paused') wakeUpdate();
   return next;
 }
 async function ensureReader(job: Job) {
@@ -148,7 +152,7 @@ async function collect(initial: Job) {
   }
 }
 function runCollection(job: Job) {
-  exclusive('collect:' + job.id + ':' + job.revision, () => collect(job));
+  exclusive('collect:' + job.id + ':' + job.revision, () => collect(job).finally(wakeUpdate));
 }
 // Creating or closing the one offscreen document must be serialized. Each Blob belongs to one export.
 let blobWork = Promise.resolve();
@@ -163,7 +167,7 @@ function withBlob<T>(action: () => Promise<T>) {
 async function hasBlobDocument() {
   const contexts = await chrome.runtime.getContexts({
     contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT],
-    documentUrls: [chrome.runtime.getURL('offscreen.html')],
+    documentUrls: [pageURL('offscreen.html')],
   });
   return contexts.length > 0;
 }
@@ -174,7 +178,7 @@ function makeBlob(job: Job, csv: string, filename: string) {
     assertCurrent(active, job);
     if (!(await hasBlobDocument())) {
       await chrome.offscreen.createDocument({
-        url: 'offscreen.html',
+        url: pageURL('offscreen.html'),
         reasons: [chrome.offscreen.Reason.BLOBS],
         justification: '为本次导出创建 UTF-8 CSV 下载文件。',
       });
@@ -502,6 +506,7 @@ async function handle(cmd: Command) {
         await cancelBatch(removed);
       } finally {
         tell();
+        wakeUpdate();
       }
       break;
     }
@@ -514,10 +519,12 @@ chrome.runtime.onMessage.addListener((cmd: Command, sender, respond) => {
   if (
     cmd.channel !== 'tk-panel' ||
     sender.id !== chrome.runtime.id ||
-    sender.url?.split(/[?#]/)[0] !== chrome.runtime.getURL('panel.html')
+    sender.url?.split(/[?#]/)[0] !== pageURL('panel.html')
   )
     return;
-  void handle(cmd).then(
+  const result = ['start', 'resume', 'export'].includes(cmd.action)
+    ? guardTask(() => handle(cmd)) : handle(cmd);
+  void result.then(
     (data) => respond({ ok: true, ...data }),
     (e) => respond({ ok: false, error: problem(e) }),
   );
