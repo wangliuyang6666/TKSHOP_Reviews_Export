@@ -35,9 +35,22 @@ export async function freeze(version) {
   )
     return 'present';
   const base = 'https://github.com/' + repository + '/releases/download/v' + version + '/';
+  // Only "not found" means the release does not exist. A rate limit or an outage must stop the
+  // bump: carrying on would leave this release out of the update tests for good.
   const get = async (name) => {
     const response = await fetch(base + name);
-    return response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
+    if (response.status === 404) return null;
+    if (!response.ok)
+      throw new Error(
+        'GitHub returned HTTP ' +
+          response.status +
+          ' for ' +
+          name +
+          ' of v' +
+          version +
+          '. Try again.',
+      );
+    return new Uint8Array(await response.arrayBuffer());
   };
   const info = await get('update.json');
   if (!info) return 'unpublished';
