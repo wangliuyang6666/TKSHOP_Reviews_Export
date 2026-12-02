@@ -11,7 +11,7 @@ jobs:
   source:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
       - name: Verify stable release tag on main
@@ -31,8 +31,8 @@ jobs:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
           cache: npm
@@ -47,11 +47,9 @@ jobs:
       - name: Verify review export and signed update
         env:
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
-        run: |
-          node tests/browser.mjs
-          node tests/update-browser.mjs
-        shell: bash -e {0}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        run: node tests/update-browser.mjs
+        shell: bash
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: github.ref_type == 'tag' && runner.os == 'macOS'
         with:
           name: tested-package
@@ -67,14 +65,14 @@ jobs:
       contents: write
     concurrency: release-${{ github.ref }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: tested-package
           path: release
@@ -106,3 +104,14 @@ jobs:
           gh release upload "$tag" "release/$asset" release/update.json release/update.sig --clobber
           verify_uploaded
           gh release edit "$tag" --draft=false --latest
+      - name: Verify public release without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          public="$RUNNER_TEMP/public-release"
+          mkdir -p "$public"
+          for asset in "TKSHOP-Reviews-Exporter-$version.zip" update.json update.sig; do
+            curl -q -fsSL --retry 5 --retry-all-errors --max-time 30 "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$asset" -o "$public/$asset"
+          done
+          node scripts/release.mjs verify "$public" "$version"

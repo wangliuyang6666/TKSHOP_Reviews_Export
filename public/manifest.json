@@ -27,7 +27,6 @@
     "alarms"
   ],
   "host_permissions": [
-    "https://api.github.com/*",
     "https://github.com/*",
     "https://release-assets.githubusercontent.com/*",
     "https://objects.githubusercontent.com/*",

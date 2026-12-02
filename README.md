@@ -12,6 +12,8 @@
 
 ## 一键更新
 
+首次安装建议使用「文档」下单独的文件夹，例如 `Documents/TKShopReviews`。Chrome 会限制写入系统目录、浏览器配置目录和 Windows 的 `AppData`。
+
 已使用 0.1 或 0.2 系列的用户，第一次请将新版 ZIP 的内容直接覆盖到 **Chrome 原来加载的文件夹**，确认根目录仍有 `manifest.json`，然后在原扩展卡片上点击「重新加载」。沿用同一目录和原扩展可保留采集断点、已存评论及 Shopify 商品映射。[下载 v0.3.0 安装包](https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/releases/download/v0.3.0/TKSHOP-Reviews-Exporter-0.3.0.zip)
 
 打开扩展侧栏，点击「设置更新目录」，选择原安装文件夹并允许读写。保持开发者模式开启。扩展每 6 小时检查公开的正式版，在图标和侧栏提醒。点击「立即更新」后，扩展校验签名、安装并自行重载。如果正在采集、预检图片或下载 CSV，此次确认会保留，任务完成或暂停后自动继续。Chrome 再次询问写入权限时，点击「授权并继续更新」。

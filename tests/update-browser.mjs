@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { unzipSync, zipSync } from 'fflate';
@@ -13,7 +13,8 @@ import { sampleRow, sourceId, targetId } from './fixtures.ts';
 
 const executablePath = process.env.CHROME_BIN;
 if (!executablePath) throw Error('Set CHROME_BIN to Chrome for Testing');
-const tmp = await realpath(await mkdtemp(join(tmpdir(), 'tkshop-update-browser-')));
+// Windows TEMP is inside the protected AppData tree. Use an ordinary user-owned install directory.
+const tmp = await realpath(await mkdtemp(join(homedir(), 'tkshop-update-browser-')));
 const folder = join(tmp, 'extension'),
   profile = join(tmp, 'profile');
 const base = JSON.parse(await readFile('dist/manifest.json', 'utf8')).version;
@@ -76,7 +77,7 @@ async function open() {
   id = loadedId;
   const cdp = await worker.createCDPSession();
   await cdp.send('Fetch.enable', {
-    patterns: [{ urlPattern: 'https://api.github.com/*' }, { urlPattern: 'https://github.com/*' }],
+    patterns: [{ urlPattern: 'https://github.com/*' }],
   });
   cdp.on('Fetch.requestPaused', async (event) => {
     const path = new URL(event.request.url).pathname;
@@ -157,6 +158,7 @@ async function chooseDirectory() {
     });
     window.showDirectoryPicker = async (options) => {
       const dir = await window.testSelection;
+      window.testPermission = dir && (await dir.queryPermission({ mode: options.mode }));
       if (!dir || (await dir.requestPermission({ mode: options.mode })) !== 'granted')
         throw Error('Test folder authorization failed');
       return dir;
@@ -169,9 +171,12 @@ async function chooseDirectory() {
   await setup.waitForFunction(() => !!window.testSelection);
   await setup.click('#choose-folder');
   await setup.waitForFunction(
-    () => document.querySelector('#folder-status').textContent.includes('已授权'),
-    { timeout: 12000 },
+    () =>
+      !document.querySelector('#choose-folder').disabled &&
+      document.querySelector('#folder-status').textContent,
+    { timeout: 20000 },
   );
+  assert.match(await setup.$eval('#folder-status', (e) => e.textContent), /已授权/);
 }
 async function openPanel(version) {
   panel = await browser.newPage();
@@ -205,13 +210,6 @@ try {
   bindings.set(
     'update.sig',
     sign('sha256', metadata, { key: keys.privateKey, dsaEncoding: 'ieee-p1363' }),
-  );
-  bindings.set(
-    'latest',
-    JSON.stringify({
-      tag_name: 'v' + next,
-      assets: [...bindings.keys()].map((name) => ({ name })),
-    }),
   );
   await mkdir(join(profile, 'Default'), { recursive: true });
   // This disposable profile supplies the browser permission decision for CI only.
@@ -324,7 +322,11 @@ try {
     if (page && !page.isClosed())
       console.error(
         await page
-          .evaluate(() => document.querySelector('#folder-status, #update-note')?.textContent)
+          .evaluate(() => ({
+            status: document.querySelector('#folder-status, #update-note')?.textContent,
+            permission: window.testPermission,
+            pickerActive: document.querySelector('#choose-folder')?.disabled,
+          }))
           .catch(() => 'closed'),
       );
   }

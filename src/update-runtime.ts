@@ -45,7 +45,7 @@ async function check() {
       return;
     }
     try {
-      const latest = await latestVersion(current);
+      const latest = await latestVersion();
       await changeState((s) => {
         s.latest = latest;
         s.nextCheck = Date.now() + 360 * minute;

@@ -1,14 +1,14 @@
 import {
   isVersion,
   maxZipSize,
-  newer,
-  packageName,
   repository,
   textOf,
   verifiedFiles,
   verifiedMetadata,
 } from './update-package.ts';
 import { signingPublicKey } from './update-key.ts';
+
+const releases = 'https://github.com/' + repository + '/releases/';
 
 export class ReleaseNetworkError extends Error {
   retryAt: number;
@@ -43,7 +43,6 @@ async function bytesAt(url: string, limit: number) {
     );
   }
   const allowed = [
-    'api.github.com',
     'github.com',
     'release-assets.githubusercontent.com',
     'objects.githubusercontent.com',
@@ -76,32 +75,17 @@ async function bytesAt(url: string, limit: number) {
   }
   return buffer;
 }
-export async function latestVersion(current: string) {
-  const data = JSON.parse(
-    textOf(
-      await bytesAt('https://api.github.com/repos/' + repository + '/releases/latest', 256 * 1024),
-    ),
-  );
-  const tag = data?.tag_name;
-  if (
-    data?.draft ||
-    data?.prerelease ||
-    typeof tag !== 'string' ||
-    !tag.startsWith('v') ||
-    !isVersion(tag.slice(1))
-  )
-    throw new Error('GitHub 正式版标签无效。');
-  const version = tag.slice(1);
-  if (newer(version, current)) {
-    const names = new Set((data.assets ?? []).map((asset: { name: string }) => asset.name));
-    if (![packageName(version), 'update.json', 'update.sig'].every((name) => names.has(name)))
-      throw new Error('新版本的发行附件尚未齐全。');
-  }
-  return version;
+export async function latestVersion() {
+  const info = await bytesAt(releases + 'latest/download/update.json', 4096);
+  const version: unknown = JSON.parse(textOf(info))?.version;
+  if (!isVersion(version)) throw new Error('正式版更新清单缺少有效版本号。');
+  // Pin the signature request to the candidate tag even if "latest" changes between requests.
+  const signature = await bytesAt(releases + 'download/v' + version + '/update.sig', 64);
+  return (await verifiedMetadata(info, signature, signingPublicKey, version)).version;
 }
 export async function downloadRelease(version: string) {
   if (!isVersion(version)) throw new Error('无效的更新版本。');
-  const base = 'https://github.com/' + repository + '/releases/download/v' + version + '/';
+  const base = releases + 'download/v' + version + '/';
   const [info, signature] = await Promise.all([
     bytesAt(base + 'update.json', 4096),
     bytesAt(base + 'update.sig', 64),
