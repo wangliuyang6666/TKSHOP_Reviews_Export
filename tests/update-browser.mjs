@@ -209,6 +209,13 @@ async function chooseDirectory() {
 async function openPanel(version) {
   panel = await browser.newPage();
   await panel.goto('chrome-extension://' + id + '/versions/' + version + '/panel.html');
+  // Builds from this tree can be pinned to a language, to rehearse a CI machine's locale.
+  const locale = process.env.TKSHOP_TEST_LOCALE;
+  if (locale && version === built) {
+    await panel.waitForFunction(() => document.documentElement.lang);
+    await panel.select('#language', locale);
+    await panel.waitForFunction((l) => document.documentElement.lang === l, {}, locale);
+  }
 }
 try {
   let rekeyed = false;

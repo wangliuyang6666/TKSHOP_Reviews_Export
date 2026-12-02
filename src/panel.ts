@@ -13,24 +13,42 @@ import {
   show,
   t,
 } from './i18n/dom.ts';
+import { present } from './panel-model.ts';
 
+const repository = 'https://github.com/wangliuyang6666/TKSHOP_Reviews_Export';
 function el<T extends HTMLElement = HTMLElement>(id: string) {
   return document.getElementById(id) as T;
 }
+const exportForm = el<HTMLFormElement>('export-form');
 const target = el<HTMLInputElement>('target');
 const moderationSettings = el<HTMLAnchorElement>('moderation-settings');
-const formatSelect = el<HTMLSelectElement>('format');
+const formatGroup = el('format');
 const photosOnly = el<HTMLInputElement>('photos-only');
 const allStars = el<HTMLInputElement>('all-stars');
 const language = el<HTMLSelectElement>('language');
+const start = el<HTMLButtonElement>('start');
 const starInputs = [...document.querySelectorAll<HTMLInputElement>('input[name="rating"]')];
-for (const id of Object.keys(formats)) formatSelect.add(new Option('', id));
+// One radio card per registered format. Its name and summary are filled in by labelControls().
+const formatInputs = Object.keys(formats).map((id) => {
+  const card = document.createElement('label'),
+    input = document.createElement('input');
+  card.className = 'card';
+  input.type = 'radio';
+  input.name = 'format';
+  input.value = id;
+  const summary = document.createElement('span');
+  summary.className = 'muted';
+  card.append(input, document.createElement('strong'), summary);
+  formatGroup.append(card);
+  return input;
+});
 let preview: Omit<ExportReport, 'photos'> | undefined;
 let confirmedBatch: string | undefined;
 let job: Job | null = null,
   currentSource: Source | null = null,
   tabId = -1,
   busy = false,
+  loaded = false,
   issueSignature = '',
   failure: Msg | null = null,
   media: { key: string; done: number; total: number } | null = null,
@@ -51,7 +69,7 @@ function text(id: string, value: string | number) {
 }
 function fault(e: unknown | null) {
   failure = e === null ? null : toMsg(e);
-  message('error', failure ? show(failure) : '', failure?.key);
+  message('error', failure ? show(failure) : '', failure?.key, 'error');
 }
 const phaseKeys = {
   collecting: 'phase.collecting',
@@ -63,13 +81,21 @@ function phaseName(j: Job) {
   if (j.phase !== 'checking') return t(phaseKeys[j.phase]);
   return t(formats[j.options.format].media ? 'phase.checkingMedia' : 'phase.checkingCsv');
 }
-// Text that does not depend on the task but needs parameters or comes from a registry.
+// Text that does not depend on the task but needs parameters or comes from the format registry.
 function labelControls() {
-  for (const option of formatSelect.options)
-    option.text = t(formats[option.value as ExportFormat].label);
-  for (const input of starInputs)
-    input.nextElementSibling!.textContent = t('export.star', { stars: Number(input.value) });
+  for (const input of formatInputs) {
+    const format = formats[input.value as ExportFormat];
+    input.nextElementSibling!.textContent = t(format.name);
+    input.parentElement!.lastElementChild!.textContent = t(format.summary);
+  }
+  for (const input of starInputs) {
+    const stars = Number(input.value);
+    input.nextElementSibling!.textContent = stars + ' ★';
+    input.setAttribute('aria-label', t('export.star', { stars }));
+  }
   language.value = languagePreference();
+  el<HTMLAnchorElement>('guide').href =
+    repository + (currentLocale() === 'en' ? '/blob/main/README.en.md' : '#readme');
 }
 function validate() {
   if (!job) return;
@@ -106,8 +132,9 @@ function renderIssues(j: Job) {
   for (const issue of j.issues) {
     const row = document.createElement('div'),
       heading = document.createElement('strong'),
-      detail = document.createElement('p');
+      detail = document.createElement('span');
     row.className = 'issue';
+    detail.className = 'muted';
     heading.textContent = t('issue.heading', { name: issue.name, date: issue.date });
     detail.textContent = t('issue.detail', {
       images: issue.images.join(t('list.separator')),
@@ -143,52 +170,101 @@ function forgetInvalid() {
   renderInvalid();
 }
 function render() {
+  if (!loaded) return;
   const locale = currentLocale();
+  const view = present(job, currentSource, tabId, busy);
   const source = job?.source ?? currentSource;
-  text('source-title', source?.title ?? t('source.none'));
+  el('empty').hidden = !view.empty;
+  el('source').hidden = !source;
+  el('steps').hidden = view.empty;
+  text('source-title', source?.title ?? '');
   text('source-id', source ? t('source.id', { id: source.id }) : '');
-  const replacing = !!job && !!currentSource && currentSource.id !== job.source.id;
-  el('start-form').hidden = !!job && !replacing;
-  el<HTMLButtonElement>('start').disabled = !currentSource || busy;
-  text('start', t(replacing ? 'start.replace' : 'start.button'));
-  message('replace-info', replacing ? t('start.replaceInfo', currentSource!) : '');
+  for (const [step, state] of Object.entries(view.steps)) {
+    const node = el('step-' + step);
+    node.dataset.state = state;
+    if (state === 'current') node.setAttribute('aria-current', 'step');
+    else node.removeAttribute('aria-current');
+  }
+
+  // Starting is the primary action until a batch exists. Replacing a batch is a side offer.
+  el('start-form').hidden = !view.replacing;
+  message('replace-info', view.replacing ? t('start.replaceInfo', currentSource!) : '');
+  const slot = view.replacing ? el('replace-slot') : el('action-bar');
+  if (start.parentElement !== slot) slot.append(start);
+  start.className = view.replacing ? 'btn secondary' : 'btn primary';
+  start.hidden = !view.start.shown;
+  start.disabled = !view.start.enabled;
+  start.textContent = t(view.replacing ? 'start.replace' : 'start.button');
+
   el('task').hidden = !job;
+  el('collect-intro').hidden = !!job;
+  el('settings').hidden = el('export-content').hidden = !view.complete;
+  el('export').hidden = !view.complete;
+  el('pause').hidden = !view.pause;
+  el('resume').hidden = !view.resume.shown;
+  el<HTMLButtonElement>('resume').disabled = !view.resume.enabled;
+  el('discard').hidden = !job;
+  el<HTMLButtonElement>('discard').disabled = busy;
+  const phase = el('phase');
   if (!job) {
+    phase.textContent = t('step.collect');
+    delete phase.dataset.phase;
+    el('preview').hidden = el('notice').hidden = true;
     issueSignature = '';
     forgetInvalid();
     return;
   }
   const j = job;
   const format = formats[j.options.format];
-  formatSelect.value = j.options.format;
+  for (const input of formatInputs) input.checked = input.value === j.options.format;
   message('format-note', format.importNote ? t(format.importNote) : '');
+  el('format-callout').hidden = !format.importNote;
   allStars.checked = !j.options.ratings.length;
   for (const input of starInputs) input.checked = j.options.ratings.includes(Number(input.value));
   photosOnly.checked = j.options.photosOnly;
-  const phase = el('phase');
-  phase.textContent = phaseName(j);
+  // The heading names the collection. Checking and downloading show on the export button.
+  phase.textContent = t(view.complete ? 'phase.ready' : phaseKeys[j.phase as 'collecting']);
   phase.dataset.phase = j.phase;
+
+  // Collection: a large count while it runs, one summary line once it is done.
+  el('collect-live').hidden = el('collect-facts').hidden = view.complete;
+  text('count-value', j.total === null ? '' : j.count);
+  text(
+    'count-total',
+    j.total === null ? t('progress.waiting') : t('progress.total', { total: j.total }),
+  );
   text('page-no', j.page ? t('progress.pages', { page: j.page }) : t('progress.firstPage'));
+  message('source-photos', j.page ? t('progress.photos', { photos: j.counts.photos }) : '');
   const meter = el<HTMLProgressElement>('meter');
   if (j.total === null) meter.removeAttribute('value');
   else {
     meter.max = Math.max(1, j.total);
     meter.value = j.total === 0 ? 1 : j.count;
   }
-  const checked = j.phase === 'checking' && media?.key === j.id + ':' + j.revision ? media : null;
-  text(
-    'progress-label',
-    checked
-      ? t('progress.media', checked)
-      : j.total === null
-        ? t('progress.waiting')
-        : t('progress.collected', { count: j.count, total: j.total }),
+  message(
+    'collect-summary',
+    view.complete
+      ? t('progress.summary', { count: j.count, pages: j.page, photos: j.counts.photos })
+      : '',
   );
-  message('source-photos', j.page ? t('progress.photos', { photos: j.counts.photos }) : '');
-  const complete = ['ready', 'checking', 'downloading'].includes(j.phase);
-  el('export-form').hidden = !complete;
-  el<HTMLFieldSetElement>('settings').disabled = busy || j.phase !== 'ready';
-  el('preview').hidden = !preview;
+  // One live region for screen readers, with the full sentence the visible numbers stand for.
+  const checked = j.phase === 'checking' && media?.key === j.id + ':' + j.revision ? media : null;
+  const progress = checked
+    ? t('progress.media', checked)
+    : j.total === null
+      ? t('progress.waiting')
+      : t('progress.collected', { count: j.count, total: j.total });
+  text('progress-label', progress);
+  message('media-progress', checked ? progress : '');
+  message(
+    'restart-note',
+    j.restart ? t('note.restartReason', { reason: show(j.restart) }) : '',
+    j.restart?.key,
+  );
+
+  // Export: the live count sits beside the button, the reasons behind it in the step.
+  el<HTMLFieldSetElement>('settings').disabled = view.settingsLocked;
+  el('preview').hidden = !preview || !view.complete;
   if (preview) {
     text('matches', t('preview.count', { count: preview.count }));
     message(
@@ -198,26 +274,9 @@ function render() {
         skipped: skipSummary(locale, preview.skipped),
       }),
     );
-  }
+  } else message('skipped', '');
   el('invalid-details').hidden =
     j.options.format !== 'okendo' || !j.counts.invalid || j.phase !== 'ready';
-  let note = j.notice ? noticeText(locale, j.notice) : '';
-  if (j.phase === 'paused' && currentSource?.id !== j.source.id) {
-    const hint = t('note.openProduct', { id: j.source.id });
-    note = note ? t('sentence.pair', { first: note, second: hint }) : hint;
-  }
-  const tone = j.notice?.tone ?? 'info';
-  message('task-note', note, j.notice?.text.key, tone);
-  el('task-note').classList.toggle('success', tone === 'success');
-  message(
-    'restart-note',
-    j.restart ? t('note.restartReason', { reason: show(j.restart) }) : '',
-    j.restart?.key,
-  );
-  el('resume').hidden = j.phase !== 'paused';
-  el<HTMLButtonElement>('resume').disabled = busy || currentSource?.id !== j.source.id;
-  el('pause').hidden = j.phase !== 'collecting';
-  el<HTMLButtonElement>('discard').disabled = busy;
   text(
     'export',
     j.phase === 'checking'
@@ -228,6 +287,21 @@ function render() {
           ? t('export.recheck')
           : t('export.submit', { format: t(format.label) }),
   );
+
+  // The note belongs to the step the task is in.
+  let note = j.notice ? noticeText(locale, j.notice) : '';
+  if (j.phase === 'paused' && currentSource?.id !== j.source.id) {
+    const hint = t('note.openProduct', { id: j.source.id });
+    note = note ? t('sentence.pair', { first: note, second: hint }) : hint;
+  }
+  const tone = j.notice?.tone ?? 'info';
+  message('task-note', note, j.notice?.text.key, tone);
+  el('focus-product').hidden = !view.focusProduct;
+  const notice = el('notice');
+  notice.hidden = !note && !view.focusProduct;
+  notice.dataset.tone = j.phase === 'paused' && tone === 'info' ? 'warning' : tone;
+  const home = el(view.complete ? 'export-notice' : 'collect-notice');
+  if (notice.parentElement !== home) home.append(notice);
   validate();
   renderIssues(j);
 }
@@ -263,6 +337,7 @@ async function refresh() {
     job = state.job;
     currentSource = state.source;
     preview = state.preview;
+    loaded = true;
     render();
   } catch (e) {
     if (version === sequence) fault(e);
@@ -299,7 +374,7 @@ el('start-form').onsubmit = (event) => {
   event.preventDefault();
   void act('start', { sourceId: currentSource?.id });
 };
-el('export-form').onsubmit = (event) => {
+exportForm.onsubmit = (event) => {
   event.preventDefault();
   void act('export', { target: target.value });
 };
@@ -307,7 +382,7 @@ function configure() {
   const ratings = starInputs.filter((input) => input.checked).map((input) => Number(input.value));
   void act('configure', {
     options: {
-      format: formatSelect.value as ExportFormat,
+      format: formatInputs.find((input) => input.checked)?.value as ExportFormat,
       ratings,
       photosOnly: photosOnly.checked,
     },
@@ -317,12 +392,19 @@ allStars.onchange = () => {
   for (const input of starInputs) input.checked = false;
   configure();
 };
-for (const input of [...starInputs, photosOnly, formatSelect]) input.onchange = configure;
+for (const input of [...starInputs, photosOnly, ...formatInputs]) input.onchange = configure;
 for (const action of ['pause', 'resume']) el(action).onclick = () => void act(action);
+el('focus-product').onclick = () => {
+  if (job) void chrome.tabs.update(job.tab, { active: true }).catch(() => refresh());
+};
 const confirm = el<HTMLDialogElement>('confirm');
+function describeConfirm() {
+  text('confirm-body', t('confirm.body', { count: job?.count ?? 0 }));
+}
 el('discard').onclick = () => {
   confirmedBatch = job?.id;
   confirm.returnValue = '';
+  describeConfirm();
   confirm.showModal();
 };
 confirm.querySelector('form')!.onsubmit = (event) => {
@@ -334,8 +416,9 @@ confirm.querySelector('form')!.onsubmit = (event) => {
 language.onchange = () => void setLanguage(language.value as LanguagePreference).catch(fault);
 function relabel() {
   labelControls();
-  message('error', failure ? show(failure) : '', failure?.key);
+  message('error', failure ? show(failure) : '', failure?.key, 'error');
   renderInvalid();
+  describeConfirm();
   render();
 }
 chrome.runtime.onMessage.addListener((event) => {

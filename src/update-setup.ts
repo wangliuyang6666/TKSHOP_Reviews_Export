@@ -7,6 +7,10 @@ const choose = document.querySelector<HTMLButtonElement>('#choose-folder')!;
 const restore = document.querySelector<HTMLButtonElement>('#restore-permission')!;
 const status = document.querySelector<HTMLElement>('#folder-status')!;
 let folder: Folder | undefined;
+const manifest = chrome.runtime.getManifest();
+document.querySelector<HTMLImageElement>('#brand-icon')!.src = chrome.runtime.getURL(
+  manifest.icons!['48'],
+);
 let current: { message: Msg; tone: string } | undefined;
 type PickerWindow = Window & {
   showDirectoryPicker(options: { mode: 'readwrite'; id: string }): Promise<Folder>;

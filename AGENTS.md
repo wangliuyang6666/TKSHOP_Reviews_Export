@@ -35,10 +35,12 @@ npm run format          # 用 Prettier 格式化
 | 任务、断点、下载 | `src/worker.ts`、`src/storage.ts`、`src/offscreen.ts` |
 | 评论模型与完整性校验 | `src/core.ts` |
 | 导出格式、筛选、图片预检 | `src/formats.ts`、`src/export.ts`、`src/media.ts` |
-| 侧栏与设置页 | `panel.html`、`setup.html`、`src/panel.ts`、`src/update-ui.ts`、`src/update-setup.ts`、`src/panel.css` |
+| 侧栏与设置页 | `panel.html`、`setup.html`、`src/panel.ts`、`src/panel-model.ts`（显示什么，纯函数）、`src/update-ui.ts`、`src/update-setup.ts` |
+| 样式 | `src/styles/tokens.css`（颜色、间距、圆角，含深色）、`base.css`、`components.css`、`panel.css`、`setup.css` |
 | 界面文案 | `src/message.ts`、`src/i18n/` |
 | 自更新 | `src/update-*.ts`、`scripts/release.mjs`、`.github/workflows/publish.yml` |
 | 构建与打包 | `scripts/build.mjs`、`scripts/package.mjs` |
+| 文档配图 | `scripts/screenshots.mjs` 生成 `docs/images/` |
 
 更完整的说明在 [docs/architecture.md](docs/architecture.md) 和 [docs/development.md](docs/development.md)。
 
@@ -60,6 +62,9 @@ npm run format          # 用 Prettier 格式化
    - 新增文案时同时改 `src/i18n/locales/zh-CN.ts` 和 `en.ts`。键要完整写出，不要用字符串拼出键名。
    - 看守：`tests/i18n.test.ts`。
 6. **测试依赖的 DOM 契约**：元素 id、`hidden` 和 `disabled` 属性的语义、`data-phase`、`data-msg`、`data-tone`。显示与隐藏用 `hidden` 属性，不用 class。
+   - 颜色、间距、圆角只用 `src/styles/tokens.css` 里的变量，新颜色要同时给出浅色和深色的值。
+   - 字体写在 `body` 上：Chrome 会给扩展页面的 `body` 注入自己的字号和字体。
+   - 改了界面后重新生成配图：`npm run build && node scripts/screenshots.mjs`，加 `--all-dark` 可以检查每个状态的深色效果。
 7. **最低支持 Chrome 120。** 不能用的 CSS：`light-dark()`、锚点定位、`field-sizing`、`interpolate-size`、`scrollbar-color`。不能用的 JS：迭代器助手、`Set.prototype.union` 等集合方法、`Array.fromAsync`。构建只降级语法，不补 API。
 8. **权限只能有意修改。** `public/manifest.json` 的 `permissions`、`host_permissions`、内容脚本匹配范围有快照测试。修改它们需要维护者同意，并同步更新 README 和 [docs/privacy.md](docs/privacy.md)。
 9. **版本号在三个文件里一致**：`package.json`、`package-lock.json`、`public/manifest.json`。用 `node scripts/bump-version.mjs <版本>` 修改。

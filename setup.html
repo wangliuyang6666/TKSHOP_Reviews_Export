@@ -3,22 +3,37 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title data-i18n="setup.pageTitle"></title>
-    <link rel="stylesheet" href="/src/panel.css" />
+    <link rel="stylesheet" href="/src/styles/setup.css" />
   </head>
   <body>
     <main>
-      <header><h1 data-i18n="setup.title"></h1></header>
+      <header>
+        <img id="brand-icon" width="24" height="24" alt="" /><span data-i18n="app.title"></span>
+      </header>
+      <h1 data-i18n="setup.title"></h1>
       <p data-i18n="setup.intro"></p>
-      <p class="hint" id="folder-status" role="status"></p>
-      <button class="primary" id="choose-folder" type="button" data-i18n="setup.choose"></button>
-      <button
-        class="secondary"
-        id="restore-permission"
-        type="button"
-        hidden
-        data-i18n="setup.restore"
-      ></button>
+      <ol>
+        <li data-i18n="setup.step1"></li>
+        <li data-i18n="setup.step2"></li>
+      </ol>
+      <p id="folder-status" class="callout" role="status"></p>
+      <div class="actions">
+        <button
+          id="choose-folder"
+          class="btn primary"
+          type="button"
+          data-i18n="setup.choose"
+        ></button>
+        <button
+          id="restore-permission"
+          class="btn secondary"
+          type="button"
+          hidden
+          data-i18n="setup.restore"
+        ></button>
+      </div>
     </main>
     <script type="module" src="/src/update-setup.ts"></script>
   </body>

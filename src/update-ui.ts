@@ -1,12 +1,16 @@
 import { newer } from './update-package.ts';
 import type { UpdateState } from './update-store.ts';
 import { isMsg, msg, Problem, toMsg, type Msg } from './message.ts';
-import { onLocaleChange, setMsg, t } from './i18n/dom.ts';
+import { onLocaleChange, setMsg, show, t } from './i18n/dom.ts';
 
-const now = document.querySelector<HTMLButtonElement>('#update-now')!;
-const settings = document.querySelector<HTMLButtonElement>('#update-settings')!;
-const versionText = document.querySelector<HTMLElement>('#update-version')!;
-const note = document.querySelector<HTMLElement>('#update-note')!;
+const query = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+const banner = query('#update-banner');
+const title = query('#update-title');
+const note = query('#update-note');
+const now = query<HTMLButtonElement>('#update-now');
+const dismiss = query<HTMLButtonElement>('#update-dismiss');
+const settings = query<HTMLButtonElement>('#update-settings');
+const versionText = query('#update-version');
 const manifest = chrome.runtime.getManifest();
 interface View {
   state: UpdateState;
@@ -25,31 +29,38 @@ function openSettings() {
     render();
   });
 }
+// The banner appears only when there is something to do or to confirm. The footer always
+// shows the installed version, and carries a failed background check as a quiet hint.
 function render() {
-  if (failure) setMsg(note, failure, 'error');
-  if (!view) return;
+  versionText.textContent = 'v' + (view?.current ?? manifest.version);
+  if (!view) {
+    banner.hidden = !failure;
+    banner.dataset.tone = 'error';
+    setMsg(note, failure, 'error');
+    return;
+  }
   const { state: s, current, bound } = view;
   target = s.pending?.version ?? s.latest;
   const available = !!target && newer(target, current);
   const stage = s.pending?.stage;
+  const installed = s.installed === current && !s.pending && !available;
   needsFolder = stage === 'permission' || !bound;
-  settings.textContent = t(bound ? 'update.settings.manage' : 'update.settings.set');
-  versionText.textContent = available
-    ? t('update.available', { target: target!, current })
-    : t('update.current', { current });
-  if (!failure) {
-    const status = s.pending
+  title.textContent = available ? t('update.available', { target: target! }) : '';
+  const status =
+    failure ??
+    (s.pending
       ? s.pending.notice
-      : (s.checkProblem ??
-        (s.installed === current
-          ? msg('update.installed', { current })
-          : !bound
-            ? msg('update.bindHint')
-            : undefined));
-    setMsg(note, status, stage === 'failed' ? 'error' : 'info');
-    // Releases up to 0.3.0 stored these two as rendered text.
-    if (!status) note.textContent = s.pending ? (s.pending.note ?? '') : (s.checkError ?? '');
-  }
+      : installed
+        ? msg('update.installed', { current })
+        : available && !bound
+          ? msg('update.bindHint')
+          : undefined);
+  const tone = failure || stage === 'failed' ? 'error' : 'info';
+  setMsg(note, status, tone);
+  // Releases up to 0.3.0 stored this as rendered text.
+  if (!status && s.pending?.note) note.textContent = s.pending.note;
+  banner.dataset.tone = tone;
+  banner.hidden = !(failure || available || s.pending || installed);
   now.hidden = !available || (!!stage && !['permission', 'failed'].includes(stage));
   now.textContent = t(
     stage === 'permission'
@@ -58,6 +69,11 @@ function render() {
         ? 'update.retry'
         : 'update.now',
   );
+  dismiss.hidden = !installed || !!failure;
+  const checkFailed = s.checkProblem ? show(s.checkProblem) : (s.checkError ?? '');
+  versionText.title = checkFailed;
+  if (checkFailed) versionText.dataset.tone = 'warning';
+  else delete versionText.dataset.tone;
 }
 async function refresh(action = 'view', version?: string) {
   const id = ++generation;
@@ -75,9 +91,6 @@ async function refresh(action = 'view', version?: string) {
   render();
 }
 export function initUpdateUi() {
-  document.querySelector<HTMLImageElement>('#brand-icon')!.src = chrome.runtime.getURL(
-    manifest.icons!['48'],
-  );
   settings.onclick = openSettings;
   now.onclick = () => {
     if (!target || now.disabled) return;
@@ -85,9 +98,11 @@ export function initUpdateUi() {
     if (needsFolder) openSettings();
     void refresh('confirm', target);
   };
+  dismiss.onclick = () => void refresh('ack');
   chrome.runtime.onMessage.addListener((event) => {
     if (event?.channel === 'tk-update-changed') void refresh();
   });
   onLocaleChange(render);
+  render();
   void refresh('open');
 }

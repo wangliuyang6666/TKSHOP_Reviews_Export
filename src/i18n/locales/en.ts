@@ -11,8 +11,16 @@ export const en: Catalog = {
   'language.en': 'English',
 
   'source.heading': 'Source product',
-  'source.reading': 'Reading the current tab…',
-  'source.none': 'Open a TikTok Shop US product page',
+  'empty.title': 'Open a TikTok Shop US product page to start',
+  'empty.step1': 'Sign in to shop.tiktok.com with a buyer account.',
+  'empty.step2': 'Open the product whose reviews you want.',
+  'empty.step3': 'Come back to this panel.',
+  'empty.guide': 'View the usage guide',
+  'step.collect': 'Collect reviews',
+  'step.options': 'Choose format and filters',
+  'step.export': 'Export',
+  'collect.intro':
+    'The panel reads reviews as the product page loads them. You can close it while collecting.',
   'source.id': (p) => 'Product ID ' + p.id,
   'start.button': 'Start collecting',
   'start.replace': 'Collect this product and replace the batch',
@@ -24,10 +32,16 @@ export const en: Catalog = {
   'phase.checkingMedia': 'Checking photos',
   'phase.checkingCsv': 'Building CSV',
   'phase.downloading': 'Downloading',
-  'progress.heading': 'Collection progress',
   'progress.meterLabel': 'Reviews collected',
   'progress.pages': (p) => count(p.page, 'page') + ' checked',
   'progress.firstPage': 'Waiting for the first page',
+  'progress.total': (p) => 'of ' + count(p.total, 'review'),
+  'progress.summary': (p) =>
+    count(p.count, 'review') +
+    ', ' +
+    count(p.pages, 'page') +
+    ' checked, ' +
+    count(p.photos, 'buyer photo'),
   'progress.waiting': 'Waiting for the product page to return its reviews.',
   'progress.collected': (p) => p.count + ' of ' + count(p.total, 'review') + ' collected',
   'progress.photos': (p) => count(p.photos, 'buyer photo') + ' collected',
@@ -41,6 +55,7 @@ export const en: Catalog = {
   'export.stars': 'Star rating',
   'export.anyStar': 'Any',
   'export.star': (p) => count(p.stars, 'star'),
+  'export.beforeImport': 'Turn on manual moderation before importing',
   'export.photosOnly': 'Only reviews with buyer photos',
   'export.invalidSummary': 'Show reviews missing required fields',
   'export.issuesHeading': 'Photos to resolve',
@@ -73,16 +88,26 @@ export const en: Catalog = {
   'action.resume': 'Continue collecting',
   'action.pause': 'Pause collecting',
   'action.discard': 'Clear this batch',
+  'action.focusProduct': 'Go to product page',
+  'confirm.body': (p) =>
+    'Any running task stops and the ' +
+    count(p.count, 'collected review') +
+    ' will be removed from this browser. Files you already downloaded are kept.',
   'confirm.title': 'Clear this batch?',
-  'confirm.body': 'Any running task stops and the collected reviews are removed from this browser.',
   'confirm.keep': 'Keep batch',
   'confirm.discard': 'Clear batch',
 
   'format.generic.label': 'Generic analysis CSV',
+  'format.generic.name': 'Generic analysis',
+  'format.generic.summary': 'Every review with original photo links, for spreadsheets.',
+  'format.okendo.name': 'Okendo',
+  'format.okendo.summary': 'Imports as pending, ready for moderation.',
+  'format.judgeme.name': 'Judge.me',
+  'format.judgeme.summary': 'Official template, up to 5 photos per review.',
   'format.okendo.label': 'Okendo CSV',
   'format.judgeme.label': 'Judge.me CSV',
   'format.judgeme.note':
-    'To moderate first, open Judge.me and under Publishing and moderation, Auto-publish, choose to manually curate all new reviews. Imported reviews then show as Hidden and can be published by hand. With auto-publish on, reviews that meet the store rules publish immediately. Photos are fetched in the background, so check them at least 15 minutes after the import.',
+    'In Judge.me, under Publishing and moderation, set auto-publish to manually curate all new reviews. Otherwise reviews that meet the store rules publish as soon as they import. Imported reviews show as Hidden until you publish them. Photos are fetched in the background, so check them at least 15 minutes later.',
   'skip.noBody': 'without text',
   'skip.bodyTooLong': 'with text over 5,000 characters',
   'skip.invalidRating': 'without a valid star rating',
@@ -193,14 +218,12 @@ export const en: Catalog = {
   'media.notJpeg': 'the conversion service did not return a JPEG.',
   'media.galleryMismatch': 'the re-encoded Judge.me gallery link does not return the same photo.',
 
-  'update.sectionLabel': 'Extension updates',
-  'update.settings.set': 'Set update folder',
-  'update.settings.manage': 'Manage update folder',
   'update.now': 'Update now',
+  'update.settings': 'Update folder',
+  'update.dismiss': 'Dismiss',
+  'update.available': (p) => 'Version ' + p.target + ' is available',
   'update.authorize': 'Authorize and continue',
   'update.retry': 'Retry update',
-  'update.available': (p) => 'Version ' + p.target + ' is available (you have ' + p.current + ')',
-  'update.current': (p) => 'Version ' + p.current,
   'update.installed': (p) => 'Updated to version ' + p.current + '.',
   'update.bindHint': 'Authorize the install folder to enable one-click updates.',
   'update.note.confirmed': 'Update confirmed. Getting ready.',
@@ -245,9 +268,12 @@ export const en: Catalog = {
   'update.error.manifestWrite': 'The extension manifest could not be written. Retry the update.',
 
   'setup.pageTitle': 'Update folder · TikTok Shop Reviews Exporter',
-  'setup.title': 'Set update folder',
+  'setup.title': 'Choose the folder Chrome loads this extension from',
   'setup.intro':
-    'Choose the folder you selected under “Load unpacked” in Chrome. It contains manifest.json.',
+    'One-click updates write the new version into that folder, so the extension needs permission to edit it.',
+  'setup.step1':
+    'Click the button below and pick the folder you selected under “Load unpacked”. It contains manifest.json.',
+  'setup.step2': 'When Chrome asks, allow it to edit files in that folder.',
   'setup.choose': 'Choose install folder',
   'setup.restore': 'Restore write permission',
   'setup.bound': (p) =>

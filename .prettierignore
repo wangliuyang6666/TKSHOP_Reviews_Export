@@ -4,5 +4,4 @@ node_modules/
 package-lock.json
 # Frozen copies of published releases. Never reformat.
 tests/releases/
-docs/design/
 *.md

@@ -182,10 +182,10 @@ async function assertReady() {
   ]);
 }
 async function chooseFormat(value) {
-  await panel.select('#format', value);
+  await panel.$eval('input[name="format"][value="' + value + '"]', (input) => input.click());
   await panel.waitForFunction(
     (v) =>
-      document.querySelector('#format').value === v &&
+      document.querySelector('#export-form').elements.format.value === v &&
       !document.querySelector('#settings').disabled,
     { polling: 100 },
     value,
@@ -267,7 +267,11 @@ async function everyLanguage() {
       progress: document.querySelector('#progress-label').textContent,
       pages: document.querySelector('#page-no').textContent,
       submit: document.querySelector('#export').textContent,
-      formats: [...document.querySelector('#format').options].map((o) => o.text),
+      formats: [...document.querySelectorAll('#format .card')].map((card) =>
+        [...card.querySelectorAll('strong, span')].map((node) => node.textContent),
+      ),
+      summary: document.querySelector('#collect-summary').textContent,
+      stars: [...document.querySelectorAll('input[name="rating"]')].map((input) => input.ariaLabel),
       empty: [...document.querySelectorAll('[data-i18n]')]
         .filter((node) => !node.textContent.trim())
         .map((node) => node.dataset.i18n),
@@ -278,11 +282,12 @@ async function everyLanguage() {
       progress: say('progress.collected', { count: 92, total: 92 }),
       pages: say('progress.pages', { page: 19 }),
       submit: say('export.submit', { format: say('format.generic.label') }),
-      formats: [
-        say('format.generic.label'),
-        say('format.okendo.label'),
-        say('format.judgeme.label'),
-      ],
+      formats: ['generic', 'okendo', 'judgeme'].map((id) => [
+        say('format.' + id + '.name'),
+        say('format.' + id + '.summary'),
+      ]),
+      summary: say('progress.summary', { count: 92, pages: 19, photos: 2 }),
+      stars: [1, 2, 3, 4, 5].map((stars) => say('export.star', { stars })),
       empty: [],
     });
   }
@@ -452,7 +457,7 @@ try {
   });
   await press('export');
   await phase('checking');
-  assert.equal(await textOf('#phase'), t('phase.checkingMedia'));
+  assert.equal(await textOf('#export'), t('export.working', { phase: t('phase.checkingMedia') }));
   await shopPage.goto(nextShop);
   await panel.waitForFunction(
     (id) => document.querySelector('#replace-info').textContent.includes(id),
@@ -469,7 +474,7 @@ try {
   mediaGate = undefined;
   releaseMedia();
   await assertReady();
-  assert.equal(await panel.$eval('#format', (e) => e.value), 'generic');
+  assert.equal(await panel.$eval('#export-form', (form) => form.elements.format.value), 'generic');
   const nextRows = await download();
   assert.equal(nextRows.length, 92);
   assert.ok(nextRows.every((r) => r['TikTok 商品 ID'] === nextId));
@@ -518,7 +523,7 @@ try {
           text: ['phase', 'page-no', 'task-note', 'error', 'matches'].map(
             (id) => document.getElementById(id)?.textContent,
           ),
-          format: document.querySelector('#format').value,
+          format: document.querySelector('#export-form').elements.format.value,
           locked: document.querySelector('#settings').disabled,
           dialogOpen: document.querySelector('#confirm').open,
           choice: document.querySelector('#confirm').returnValue,

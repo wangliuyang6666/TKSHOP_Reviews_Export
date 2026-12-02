@@ -185,6 +185,13 @@ async function command(action: string, version?: string) {
     notify();
     wakeUpdate();
   }
+  // The user has read "updated to vX". Stop showing it.
+  if (action === 'ack') {
+    await changeState((s) => {
+      delete s.installed;
+    });
+    notify();
+  }
   if (action === 'bound') {
     await changeState((s) => {
       if (s.pending?.stage === 'permission') confirmUpdate(s, s.pending.version);

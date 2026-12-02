@@ -25,6 +25,9 @@ export interface ExportRow {
   images: string[];
 }
 export interface ExportAdapter {
+  // name and summary describe the choice; label names the file, as in "Export Okendo CSV".
+  name: MessageKey;
+  summary: MessageKey;
   label: MessageKey;
   needsTarget: boolean;
   media: MediaPolicy | null;
@@ -43,6 +46,8 @@ function spreadsheetText(value: string) {
 }
 
 const generic: ExportAdapter = {
+  name: 'format.generic.name',
+  summary: 'format.generic.summary',
   label: 'format.generic.label',
   needsTarget: false,
   media: null,
@@ -97,6 +102,8 @@ export const OKENDO_HEADERS = [
   'status',
 ];
 const okendo: ExportAdapter = {
+  name: 'format.okendo.name',
+  summary: 'format.okendo.summary',
   label: 'format.okendo.label',
   needsTarget: true,
   media: { maxImages: Infinity, directFormats: ['jpeg', 'png', 'heic'] },
@@ -136,6 +143,8 @@ const okendo: ExportAdapter = {
 };
 
 const judgeme: ExportAdapter = {
+  name: 'format.judgeme.name',
+  summary: 'format.judgeme.summary',
   label: 'format.judgeme.label',
   importNote: 'format.judgeme.note',
   settingsUrl: ({ shop }) => 'https://admin.shopify.com/store/' + shop + '/apps/judgeme/settings',

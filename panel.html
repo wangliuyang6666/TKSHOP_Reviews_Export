@@ -3,127 +3,236 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title data-i18n="app.title"></title>
-    <link rel="stylesheet" href="/src/panel.css" />
+    <link rel="stylesheet" href="/src/styles/panel.css" />
   </head>
   <body>
+    <h1 class="visually-hidden" data-i18n="app.title"></h1>
+    <aside id="update-banner" class="banner" hidden>
+      <div class="banner-text">
+        <strong id="update-title"></strong>
+        <p id="update-note" role="status"></p>
+      </div>
+      <button id="update-now" class="btn primary small" type="button" hidden></button>
+      <button
+        id="update-dismiss"
+        class="btn icon"
+        type="button"
+        hidden
+        data-i18n-aria-label="update.dismiss"
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+          <path
+            d="M3 3l8 8M11 3l-8 8"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
+    </aside>
     <main>
-      <header>
-        <img id="brand-icon" width="35" height="35" alt="" />
-        <h1 data-i18n="app.title"></h1>
-      </header>
-      <section class="update-box" data-i18n-aria-label="update.sectionLabel">
-        <div class="section-head">
-          <strong id="update-version"></strong
-          ><button class="quiet" id="update-settings" type="button"></button>
-        </div>
-        <p id="update-note" class="hint" role="status"></p>
-        <button id="update-now" class="primary" type="button" hidden></button>
-        <select id="language" data-i18n-aria-label="language.label">
-          <option value="auto" data-i18n="language.auto"></option>
-          <option value="zh-CN" data-i18n="language.zhCN"></option>
-          <option value="en" data-i18n="language.en"></option>
-        </select>
+      <div id="error" class="callout" data-tone="error" role="alert" hidden></div>
+      <section id="empty" class="empty" hidden>
+        <h2 data-i18n="empty.title"></h2>
+        <ol>
+          <li data-i18n="empty.step1"></li>
+          <li data-i18n="empty.step2"></li>
+          <li data-i18n="empty.step3"></li>
+        </ol>
+        <a
+          id="guide"
+          class="link"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-i18n="empty.guide"
+        ></a>
       </section>
-      <div id="error" class="error" role="alert" hidden></div>
-      <section aria-labelledby="source-label">
-        <h2 id="source-label" data-i18n="source.heading"></h2>
-        <div class="source-box">
-          <strong id="source-title" data-i18n="source.reading"></strong
-          ><small id="source-id"></small>
-        </div>
+      <section id="source" class="product" aria-labelledby="source-label" hidden>
+        <h2 id="source-label" class="visually-hidden" data-i18n="source.heading"></h2>
+        <strong id="source-title"></strong>
+        <span id="source-id" class="muted num"></span>
       </section>
-      <form id="start-form">
-        <p id="replace-info" class="hint" hidden></p>
-        <button id="start" class="primary" type="submit" disabled data-i18n="start.button"></button>
+      <form id="start-form" class="callout" hidden>
+        <p id="replace-info"></p>
+        <div id="replace-slot"></div>
       </form>
-      <div id="task" hidden>
-        <section aria-labelledby="phase">
-          <div class="section-head">
-            <h2 id="phase" data-i18n="progress.heading"></h2>
-            <span id="page-no"></span>
-          </div>
-          <progress id="meter" data-i18n-aria-label="progress.meterLabel"></progress>
-          <p id="progress-label" class="hint" role="status"></p>
-          <p id="source-photos" class="hint" hidden></p>
-        </section>
-        <p id="restart-note" class="hint" hidden></p>
-        <form id="export-form" data-i18n-aria-label="export.formLabel" hidden>
-          <fieldset id="settings">
-            <legend data-i18n="export.formLabel"></legend>
-            <label for="format" data-i18n="export.format"></label>
-            <select id="format" name="format" aria-describedby="format-note"></select>
-            <p id="format-note" class="note format-note" hidden></p>
-            <div id="target-block" hidden>
-              <label for="target" data-i18n="export.target"></label>
-              <input
-                id="target"
-                name="target"
-                type="url"
-                data-i18n-placeholder="export.targetPlaceholder"
-                autocomplete="off"
-                spellcheck="false"
-                aria-describedby="target-info"
-              />
-              <p id="target-info" class="hint"></p>
-              <a
-                id="moderation-settings"
-                target="_blank"
-                rel="noopener noreferrer"
-                hidden
-                data-i18n="export.moderation"
-              ></a>
+      <div id="steps" class="rail" hidden>
+        <section id="step-collect" class="step">
+          <h2 id="phase"></h2>
+          <p id="collect-intro" class="muted" data-i18n="collect.intro"></p>
+          <div id="task" class="content" hidden>
+            <div id="collect-notice"></div>
+            <div id="collect-live">
+              <p class="count num" aria-hidden="true">
+                <b id="count-value"></b><span id="count-total" class="muted"></span>
+              </p>
+              <progress id="meter" data-i18n-aria-label="progress.meterLabel"></progress>
             </div>
-            <fieldset class="stars">
-              <legend data-i18n="export.stars"></legend>
-              <div id="ratings">
-                <label
-                  ><input type="checkbox" id="all-stars" checked /><span
-                    data-i18n="export.anyStar"
-                  ></span
-                ></label>
-                <label><input type="checkbox" name="rating" value="1" /><span></span></label>
-                <label><input type="checkbox" name="rating" value="2" /><span></span></label>
-                <label><input type="checkbox" name="rating" value="3" /><span></span></label>
-                <label><input type="checkbox" name="rating" value="4" /><span></span></label>
-                <label><input type="checkbox" name="rating" value="5" /><span></span></label>
-              </div>
-            </fieldset>
-            <label class="photo-choice"
-              ><input type="checkbox" id="photos-only" name="photosOnly" /><span
-                data-i18n="export.photosOnly"
-              ></span
-            ></label>
-          </fieldset>
-          <div id="preview" class="preview" role="status">
-            <strong id="matches"></strong>
-            <p id="skipped" class="hint" hidden></p>
+            <p id="progress-label" class="visually-hidden" role="status"></p>
+            <p id="collect-facts" class="facts muted num">
+              <span id="page-no"></span><span id="source-photos" hidden></span>
+            </p>
+            <p id="collect-summary" class="muted num" hidden></p>
+            <p id="restart-note" class="muted" hidden></p>
           </div>
-          <details id="invalid-details" hidden>
-            <summary data-i18n="export.invalidSummary"></summary>
-            <ul id="invalid-list"></ul>
-          </details>
-          <section id="issues-box" hidden>
-            <h2 data-i18n="export.issuesHeading"></h2>
-            <div id="issues"></div>
+        </section>
+        <form id="export-form" data-i18n-aria-label="export.formLabel">
+          <section id="step-options" class="step">
+            <h2 data-i18n="step.options"></h2>
+            <fieldset id="settings" class="content" hidden>
+              <legend class="visually-hidden" data-i18n="export.formLabel"></legend>
+              <div
+                id="format"
+                class="cards"
+                role="radiogroup"
+                data-i18n-aria-label="export.format"
+              ></div>
+              <div id="format-callout" class="callout" data-tone="warning" hidden>
+                <h3 data-i18n="export.beforeImport"></h3>
+                <p id="format-note"></p>
+                <a
+                  id="moderation-settings"
+                  class="link"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  hidden
+                  data-i18n="export.moderation"
+                ></a>
+              </div>
+              <div id="target-block" class="field" hidden>
+                <label for="target" data-i18n="export.target"></label>
+                <input
+                  id="target"
+                  class="input"
+                  name="target"
+                  type="url"
+                  data-i18n-placeholder="export.targetPlaceholder"
+                  autocomplete="off"
+                  spellcheck="false"
+                  aria-describedby="target-info"
+                />
+                <p id="target-info" class="muted"></p>
+              </div>
+              <fieldset class="field">
+                <legend data-i18n="export.stars"></legend>
+                <div id="ratings" class="chips">
+                  <label class="chip"
+                    ><input type="checkbox" id="all-stars" checked /><span
+                      data-i18n="export.anyStar"
+                    ></span
+                  ></label>
+                  <label class="chip"
+                    ><input type="checkbox" name="rating" value="1" /><span></span
+                  ></label>
+                  <label class="chip"
+                    ><input type="checkbox" name="rating" value="2" /><span></span
+                  ></label>
+                  <label class="chip"
+                    ><input type="checkbox" name="rating" value="3" /><span></span
+                  ></label>
+                  <label class="chip"
+                    ><input type="checkbox" name="rating" value="4" /><span></span
+                  ></label>
+                  <label class="chip"
+                    ><input type="checkbox" name="rating" value="5" /><span></span
+                  ></label>
+                </div>
+              </fieldset>
+              <label class="switch">
+                <span data-i18n="export.photosOnly"></span>
+                <input type="checkbox" id="photos-only" name="photosOnly" role="switch" />
+              </label>
+            </fieldset>
           </section>
-          <button id="export" class="primary" type="submit" disabled></button>
+          <section id="step-export" class="step last">
+            <h2 data-i18n="step.export"></h2>
+            <div id="export-content" class="content" hidden>
+              <p id="skipped" class="muted num" hidden></p>
+              <p id="media-progress" class="muted num" hidden></p>
+              <details id="invalid-details" hidden>
+                <summary data-i18n="export.invalidSummary"></summary>
+                <ul id="invalid-list"></ul>
+              </details>
+              <section id="issues-box" hidden>
+                <h3 data-i18n="export.issuesHeading"></h3>
+                <div id="issues"></div>
+              </section>
+              <div id="export-notice"></div>
+            </div>
+          </section>
         </form>
-        <p id="task-note" class="note" role="status" hidden></p>
-        <button id="resume" class="primary" hidden data-i18n="action.resume"></button>
-        <div class="actions">
-          <button id="pause" class="secondary" hidden data-i18n="action.pause"></button>
-          <button id="discard" class="quiet" data-i18n="action.discard"></button>
-        </div>
+        <button
+          id="discard"
+          class="btn quiet"
+          type="button"
+          hidden
+          data-i18n="action.discard"
+        ></button>
+      </div>
+      <div id="notice" class="callout" hidden>
+        <p id="task-note" role="status" hidden></p>
+        <button
+          id="focus-product"
+          class="btn secondary small"
+          type="button"
+          hidden
+          data-i18n="action.focusProduct"
+        ></button>
       </div>
     </main>
-    <dialog id="confirm" aria-labelledby="confirm-title">
+    <div id="action-bar" class="action-bar">
+      <div id="preview" class="status num" role="status" hidden><strong id="matches"></strong></div>
+      <button
+        id="start"
+        class="btn primary"
+        type="submit"
+        form="start-form"
+        disabled
+        hidden
+        data-i18n="start.button"
+      ></button>
+      <button
+        id="pause"
+        class="btn secondary"
+        type="button"
+        hidden
+        data-i18n="action.pause"
+      ></button>
+      <button
+        id="resume"
+        class="btn primary"
+        type="button"
+        hidden
+        data-i18n="action.resume"
+      ></button>
+      <button
+        id="export"
+        class="btn primary"
+        type="submit"
+        form="export-form"
+        disabled
+        hidden
+      ></button>
+    </div>
+    <footer class="foot">
+      <span id="update-version" class="num"></span>
+      <select id="language" data-i18n-aria-label="language.label">
+        <option value="auto" data-i18n="language.auto"></option>
+        <option value="zh-CN" data-i18n="language.zhCN"></option>
+        <option value="en" data-i18n="language.en"></option>
+      </select>
+      <button id="update-settings" type="button" data-i18n="update.settings"></button>
+    </footer>
+    <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-body">
       <form method="dialog">
         <h2 id="confirm-title" data-i18n="confirm.title"></h2>
-        <p data-i18n="confirm.body"></p>
+        <p id="confirm-body" class="muted"></p>
         <div class="actions">
-          <button value="cancel" class="secondary" autofocus data-i18n="confirm.keep"></button>
-          <button value="discard" class="danger" data-i18n="confirm.discard"></button>
+          <button value="cancel" class="btn secondary" autofocus data-i18n="confirm.keep"></button>
+          <button value="discard" class="btn danger" data-i18n="confirm.discard"></button>
         </div>
       </form>
     </dialog>

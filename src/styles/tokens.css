@@ -1,0 +1,69 @@
+/* Every color, radius and space in the interface comes from here.
+   ::backdrop is listed because Chrome before 122 does not let it inherit custom properties. */
+:root,
+::backdrop {
+  color-scheme: light dark;
+  --bg: #f3f5f3;
+  --surface: #ffffff;
+  --sunken: #e8eeea;
+  --line: #d5ddd8;
+  --line-strong: #a3b3ab;
+  --text: #14241f;
+  --text-2: #4a5d56;
+  --brand: #12594a;
+  --brand-hover: #0c4638;
+  --on-brand: #ffffff;
+  --brand-soft: #dcede5;
+  --brand-text: #0e4e40;
+  --warn-bg: #fbf0d4;
+  --warn-line: #e3c36a;
+  --warn-text: #584000;
+  --danger: #a12f2c;
+  --danger-hover: #84211f;
+  --on-danger: #ffffff;
+  --danger-bg: #fbe9e6;
+  --danger-text: #7a211f;
+  --ok-bg: #dcf0e3;
+  --ok-text: #0d4a31;
+  --focus: #1a8f7a;
+  --scrim: #14241f66;
+  --shadow: 0 12px 32px #0003;
+  --r-control: 8px;
+  --r-card: 12px;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --font: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root,
+  ::backdrop {
+    --bg: #0e1513;
+    --surface: #161f1c;
+    --sunken: #1c2824;
+    --line: #2a3833;
+    --line-strong: #4a5d55;
+    --text: #e4ece8;
+    --text-2: #9eb1a9;
+    --brand: #6ed3b1;
+    --brand-hover: #8adfc2;
+    --on-brand: #06261e;
+    --brand-soft: #17362d;
+    --brand-text: #8adfc2;
+    --warn-bg: #33280b;
+    --warn-line: #6e5a1c;
+    --warn-text: #f1d58a;
+    --danger: #f08f88;
+    --danger-hover: #f6aaa4;
+    --on-danger: #3a0b09;
+    --danger-bg: #3a1513;
+    --danger-text: #f6b5af;
+    --ok-bg: #143326;
+    --ok-text: #9fe3bf;
+    --focus: #6ed3b1;
+    --scrim: #000000a6;
+    --shadow: 0 12px 32px #0009;
+  }
+}

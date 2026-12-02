@@ -75,6 +75,20 @@ npm ci   # 恢复依赖
 
 写 CSS 和 JS 时要避开 Chrome 120 没有的特性，清单见 [AGENTS.md](../AGENTS.md#不能破坏的约束)。
 
+## 界面与配图
+
+- 侧栏显示什么由 `src/panel-model.ts` 的纯函数决定，`tests/panel.test.ts` 覆盖它；`src/panel.ts` 只负责把结果写到页面上。
+- 样式变量在 `src/styles/tokens.css`，深色模式在同一个文件里用 `prefers-color-scheme` 覆盖。
+- README 的配图由脚本生成，使用测试里的合成商品页，不含任何真实数据。改了界面后运行：
+
+```sh
+npm run build
+node scripts/screenshots.mjs            # 写入 docs/images/<语言>/
+node scripts/screenshots.mjs --all-dark # 另外为每个状态生成深色版，用于检查
+```
+
+提交前请删除多余的 `*-dark.png`，仓库里只保留 `filters-dark.png`。
+
 ## 界面文案
 
 - 文案目录在 `src/i18n/locales/`。`zh-CN.ts` 决定有哪些键，`en.ts` 的类型由它推导，缺键或参数不符会编译失败。
