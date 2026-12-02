@@ -62,6 +62,11 @@ test('signatures bind product, version and exact archive; invalid ZIP entries ar
     await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, keys.privateKey, bytes),
   );
   assert.deepEqual(await verifiedMetadata(bytes, signature, publicKey, version), metadata);
+  // Node's Buffer.slice() may share a larger slab, including bytes outside the signed view.
+  const padded = (data: Uint8Array) =>
+    Buffer.concat([Buffer.alloc(7), data, Buffer.alloc(9)]).subarray(7, 7 + data.byteLength);
+  assert.deepEqual(await verifiedMetadata(padded(bytes), padded(signature), publicKey, version), metadata);
+  assert.equal(await digest(padded(zip)), metadata.sha256);
   await assert.rejects(verifiedMetadata(bytes, signature, publicKey, '0.4.0'));
   await assert.rejects(verifiedMetadata(encode('{}'), signature, publicKey, version));
   signature[0] ^= 1;

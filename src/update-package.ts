@@ -23,7 +23,7 @@ export function newer(candidate: string, current: string) {
   return index >= 0 && left[index] > right[index];
 }
 export async function digest(bytes: Uint8Array) {
-  const hash = await crypto.subtle.digest('SHA-256', bytes.slice().buffer);
+  const hash = await crypto.subtle.digest('SHA-256', Uint8Array.from(bytes));
   return Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('');
 }
 
@@ -52,8 +52,8 @@ export async function verifiedMetadata(
     !(await crypto.subtle.verify(
       { name: 'ECDSA', hash: 'SHA-256' },
       key,
-      signature.slice().buffer,
-      bytes.slice().buffer,
+      Uint8Array.from(signature),
+      Uint8Array.from(bytes),
     ))
   )
     throw new Error('发布签名校验失败，原有版本已保留。');

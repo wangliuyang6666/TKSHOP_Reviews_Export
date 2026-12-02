@@ -58,7 +58,7 @@ npm run package
 
 运行 `npm run package` 后，使用同一 `CHROME_BIN` 运行 `node tests/update-browser.mjs`，验证临时安装目录绑定、重启后的权限、任务等待、磁盘更新和新版本导出。自动化使用测试密钥、临时浏览器配置和真实目录句柄来模拟系统选择与授权。
 
-维护者发布时，同步修改扩展清单、npm 包和锁文件中的三段版本号。代码合入 `main` 后推送对应的 `vX.Y.Z` 标签。GitHub Actions 在 Windows 和 macOS 验收后，从 `release` 环境读取签名密钥，校验草稿附件并发布 ZIP、`update.json` 和 `update.sig`。可从正式 Release 下载这三个附件到同一目录，运行 `node scripts/release.mjs verify <目录> <版本号>`，使用内置公钥独立验签。
+维护者发布时，同步修改扩展清单、npm 包和锁文件中的三段版本号。代码合入 `main` 后推送对应的 `vX.Y.Z` 标签。GitHub Actions 在 Windows 和 macOS 验收，随后由 `main` 上的发布工作流核对标签提交和验收记录，从 `release` 环境读取密钥，为同一份安装包签名。草稿附件通过校验后才会发布。若签名或上传中断，可在「Publish signed release」中输入原标签构建的运行 ID 重试。可从正式 Release 下载 ZIP、`update.json` 和 `update.sig` 到同一目录，运行 `node scripts/release.mjs verify <目录> <版本号>`，使用内置公钥独立验签。
 
 | 需要维护的部分 | 主要文件 |
 | --- | --- |
