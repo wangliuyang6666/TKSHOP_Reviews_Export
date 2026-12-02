@@ -33,6 +33,21 @@ let reordered = false;
 let mediaGate,
   mediaRequests = 0;
 const supplied = [];
+// Chrome may replace the extension's worker while it starts, which invalidates the target
+// between finding it and attaching to it. Attach to whichever worker is current.
+async function attachWorker(browser) {
+  for (let attempt = 1; ; attempt++) {
+    const target = await browser.waitForTarget(
+      (t) => t.type() === 'service_worker' && t.url().endsWith('/worker.js'),
+    );
+    try {
+      return { target, session: await target.createCDPSession() };
+    } catch (error) {
+      if (attempt === 5) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  }
+}
 async function openChrome() {
   browser = await puppeteer.launch({
     executablePath,
@@ -44,10 +59,9 @@ async function openChrome() {
     protocolTimeout: 30000,
     args: ['--load-extension=' + extensionDir, '--disable-background-timer-throttling'],
   });
-  const worker = await browser.waitForTarget(
-    (t) => t.type() === 'service_worker' && t.url().endsWith('/worker.js'),
-  );
-  extensionId = new URL(worker.url()).hostname;
+  const first = await attachWorker(browser);
+  await first.session.detach();
+  extensionId = new URL(first.target.url()).hostname;
   const canvasPage = await browser.newPage();
   const images = await canvasPage.evaluate(() => {
     const canvas = document.createElement('canvas');
@@ -61,7 +75,7 @@ async function openChrome() {
     );
   });
   await canvasPage.close();
-  media = await worker.createCDPSession();
+  media = (await attachWorker(browser)).session;
   await media.send('Fetch.enable', {
     patterns: [{ urlPattern: 'https://p16.ttcdn-us.com/*' }, { urlPattern: 'https://wsrv.nl/*' }],
   });

@@ -71,6 +71,21 @@ const job = {
 const bindings = new Map();
 let zipDownloads = 0;
 
+// Chrome may replace the extension's worker while it starts, which invalidates the target
+// between finding it and attaching to it. Attach to whichever worker is current.
+async function attachWorker(browser) {
+  for (let attempt = 1; ; attempt++) {
+    const target = await browser.waitForTarget(
+      (t) => t.type() === 'service_worker' && t.url().endsWith('/worker.js'),
+    );
+    try {
+      return { target, session: await target.createCDPSession() };
+    } catch (error) {
+      if (attempt === 5) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  }
+}
 async function open() {
   browser = await puppeteer.launch({
     executablePath,
@@ -97,13 +112,10 @@ async function open() {
       .shadowRoot.querySelector('#devMode');
     if (!toggle.checked) toggle.click();
   });
-  const worker = await browser.waitForTarget(
-    (t) => t.type() === 'service_worker' && t.url().endsWith('/worker.js'),
-  );
+  const { target: worker, session: cdp } = await attachWorker(browser);
   const loadedId = new URL(worker.url()).hostname;
   if (id) assert.equal(loadedId, id);
   id = loadedId;
-  const cdp = await worker.createCDPSession();
   await cdp.send('Fetch.enable', {
     patterns: [{ urlPattern: 'https://github.com/*' }],
   });
@@ -296,7 +308,18 @@ try {
   await dbOp(panel, 'tkshop-extension-updates', 'stale', { key: 'state' });
   await panel.evaluate(() => chrome.runtime.sendMessage({ channel: 'tk-update', action: 'open' }));
   await panel.waitForFunction(() => !document.querySelector('#update-now').hidden);
-  const cached = await dbOp(panel, 'tkshop-extension-updates', 'get', { key: 'state' });
+  // The forced check runs in the background. Wait for its result and not only for the button,
+  // which is already showing when an earlier check found the same version.
+  let cached;
+  for (const deadline = Date.now() + 20000; ; ) {
+    cached = await dbOp(panel, 'tkshop-extension-updates', 'get', { key: 'state' });
+    if (cached?.latest === next && cached.nextCheck > Date.now()) break;
+    assert.ok(
+      Date.now() < deadline,
+      'The forced update check did not finish: ' + JSON.stringify(cached),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
   await browser.close();
   await open();
   await openPanel(base);
