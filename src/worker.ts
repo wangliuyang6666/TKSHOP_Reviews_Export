@@ -1,7 +1,6 @@
 import {
   ChangedPage,
   invalidFields,
-  okendoCsv,
   parseTarget,
   problem,
   reviewClass,
@@ -10,7 +9,15 @@ import {
   type ReviewPage,
   type Source,
 } from './core.ts';
-import { inspectImages } from './media.ts';
+import { prepareExport } from './export.ts';
+import {
+  formats,
+  selectReviews,
+  skipSummary,
+  validateOptions,
+  type ExportOptions,
+  type ExportReport,
+} from './formats.ts';
 import {
   allReviews,
   assertCurrent,
@@ -24,6 +31,8 @@ import type { PageCommand } from './page.ts';
 
 const wait = (time: number) => new Promise<void>((resolve) => setTimeout(resolve, time));
 const watch = 'tk-active-task';
+const watchName = (job: Job) => watch + ':' + operationKey(job);
+const checking = new Map<string, AbortController>();
 const running = new Set<string>();
 function tell(event = 'update', data: object = {}) {
   void chrome.runtime.sendMessage({ channel: 'tk-ui-event', event, ...data }).catch(() => {});
@@ -39,7 +48,9 @@ async function sourceInTab(tab: number): Promise<Source | null> {
   if (!Number.isInteger(tab) || tab < 0) return null;
   const info = await chrome.tabs.get(tab).catch(() => null);
   const id = tiktokId(info?.url ?? '');
-  return id ? { id, title: (info?.title ?? '').replace(/\s*[-|]\s*TikTok Shop.*$/i, '') || id } : null;
+  return id
+    ? { id, title: (info?.title ?? '').replace(/\s*[-|]\s*TikTok Shop.*$/i, '') || id }
+    : null;
 }
 async function phase(expected: Job, patch: Partial<Job>) {
   const next = await editJob(expected.id, (job) => {
@@ -70,7 +81,7 @@ async function read(job: Job, index: number, verify = false): Promise<ReviewPage
   const cmd: PageCommand = {
     channel: 'tk-page',
     action: 'read',
-    key: readerKey(job),
+    key: operationKey(job),
     product: job.source.id,
     index,
     verify,
@@ -85,12 +96,12 @@ async function read(job: Job, index: number, verify = false): Promise<ReviewPage
   }
   return response.page;
 }
-function readerKey(job: Job) {
+function operationKey(job: Job) {
   return job.id + ':' + job.revision;
 }
 async function stopReader(job: Job) {
   await chrome.tabs
-    .sendMessage(job.tab, { channel: 'tk-page', action: 'stop', key: readerKey(job) })
+    .sendMessage(job.tab, { channel: 'tk-page', action: 'stop', key: operationKey(job) })
     .catch(() => {});
 }
 async function collect(initial: Job) {
@@ -130,153 +141,230 @@ async function collect(initial: Job) {
         job = await phase(job, { restartReason: e.message, note: '正在从第一页重新核对。' });
       }
     }
-    if (job.phase === 'ready') await chrome.alarms.clear(watch);
+    if (job.phase === 'ready') await chrome.alarms.clear(watchName(job));
   } catch (e) {
     await phase(job, { phase: 'paused', note: problem(e) }).catch(() => {});
+    await chrome.alarms.clear(watchName(job));
   }
 }
 function runCollection(job: Job) {
   exclusive('collect:' + job.id + ':' + job.revision, () => collect(job));
 }
-async function blobDocument() {
-  const url = chrome.runtime.getURL('offscreen.html');
-  if (
-    !(
-      await chrome.runtime.getContexts({
-        contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT],
-        documentUrls: [url],
-      })
-    ).length
-  ) {
-    await chrome.offscreen.createDocument({
-      url: 'offscreen.html',
-      reasons: [chrome.offscreen.Reason.BLOBS],
-      justification: '为本次导出创建 UTF-8 CSV 下载文件。',
-    });
-  }
-}
-async function closeBlob() {
-  await chrome.offscreen.closeDocument().catch(() => {});
-}
-async function settle(job: Job) {
-  if (job.phase !== 'downloading') return;
-  const hits = await chrome.downloads.search(
-    job.downloadId === undefined ? { url: job.blobUrl } : { id: job.downloadId },
+// Creating or closing the one offscreen document must be serialized. Each Blob belongs to one export.
+let blobWork = Promise.resolve();
+function withBlob<T>(action: () => Promise<T>) {
+  const result = blobWork.then(action);
+  blobWork = result.then(
+    () => {},
+    () => {},
   );
-  const item = hits.find((i) => i.url === job.blobUrl);
-  if (item?.state === 'complete') {
-    if (await clearJob(job.id, (j) => j.phase === 'downloading' && j.blobUrl === job.blobUrl)) {
-      await closeBlob();
-      await chrome.alarms.clear(watch);
-      tell('downloaded', {
-        count: job.counts.eligible,
-        photos: job.exportedPhotos,
-        filename: item.filename.split(/[\\/]/).at(-1),
-      });
-    }
-  } else if (item?.state === 'interrupted' || (!item && !running.has('export:' + job.id))) {
-    await phase(job, {
-      phase: 'ready',
-      note: '下载未完成，已保留本次任务，可重新导出。',
-      downloadId: undefined,
-      blobUrl: undefined,
-    }).catch(() => {});
-    await closeBlob();
-  }
+  return result;
 }
-async function exportJob(initial: Job) {
-  let job = initial;
-  try {
-    const rows = await allReviews(),
-      omit = new Set(job.omit);
-    const { resolved, issues } = await inspectImages(rows, omit, fetch, (done, total) =>
-      tell('media', { done, total }),
-    );
-    if (issues.length) {
-      await phase(job, {
-        phase: 'ready',
-        issues,
-        note: '部分图片暂时不能下载。可以重试，或为指定评论选择仅导正文。',
+async function hasBlobDocument() {
+  const contexts = await chrome.runtime.getContexts({
+    contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT],
+    documentUrls: [chrome.runtime.getURL('offscreen.html')],
+  });
+  return contexts.length > 0;
+}
+function makeBlob(job: Job, csv: string, filename: string) {
+  return withBlob(async () => {
+    const active = await currentJob();
+    if (!active) throw new Error('这批评论已被清除。');
+    assertCurrent(active, job);
+    if (!(await hasBlobDocument())) {
+      await chrome.offscreen.createDocument({
+        url: 'offscreen.html',
+        reasons: [chrome.offscreen.Reason.BLOBS],
+        justification: '为本次导出创建 UTF-8 CSV 下载文件。',
       });
-      return;
     }
-    const csv = okendoCsv(rows, job.target.id, resolved, omit);
-    const day = new Date().toLocaleDateString('sv-SE');
-    const filename = 'okendo-' + job.target.id + '-' + day + '.csv';
-    const exportedPhotos = rows.reduce(
-      (total, row) =>
-        total + (reviewClass(row) === 'eligible' && !omit.has(row.id) ? row.images.length : 0),
-      0,
-    );
-    await blobDocument();
     const result = await chrome.runtime.sendMessage({
       channel: 'tk-blob',
       action: 'make',
+      key: operationKey(job),
       csv,
       filename,
     });
-    if (!result?.url?.startsWith('blob:' + chrome.runtime.getURL('')))
+    if (
+      typeof result?.url !== 'string' ||
+      !result.url.startsWith('blob:' + chrome.runtime.getURL(''))
+    )
       throw new Error('CSV 下载文件创建失败。');
+    return result.url as string;
+  });
+}
+function releaseBlob(job: Job) {
+  return withBlob(async () => {
+    if (!(await hasBlobDocument())) return;
+    const state = await chrome.runtime.sendMessage({
+      channel: 'tk-blob',
+      action: 'release',
+      key: operationKey(job),
+      url: job.blobUrl,
+    });
+    if (state?.idle) await chrome.offscreen.closeDocument();
+  });
+}
+const resetExport = {
+  issues: [],
+  omit: [],
+  report: undefined,
+  blobUrl: undefined,
+  downloadId: undefined,
+};
+async function finishExport(job: Job, note: string) {
+  await phase(job, { ...resetExport, phase: 'ready', note });
+  await chrome.alarms.clear(watchName(job));
+}
+function reportText(report: ExportReport) {
+  const totalSkipped = Object.values(report.skipped).reduce((sum, count) => sum + count, 0);
+  const reasons = skipSummary(report.skipped);
+  return (
+    'CSV 写入 ' +
+    report.count +
+    ' 条评论、' +
+    report.photos +
+    ' 个图片链接。跳过 ' +
+    totalSkipped +
+    ' 条' +
+    (reasons ? '（' + reasons + '）' : '') +
+    '。'
+  );
+}
+async function findDownload(job: Job) {
+  if (!job.blobUrl) return;
+  const hits = await chrome.downloads.search(
+    job.downloadId === undefined ? { url: job.blobUrl } : { id: job.downloadId },
+  );
+  return hits.find((item) => item.url === job.blobUrl);
+}
+async function settle(job: Job) {
+  if (job.phase !== 'downloading') return;
+  const item = await findDownload(job);
+  let note: string;
+  if (item?.state === 'complete') {
+    note = '已下载 ' + (item.filename.split(/[\\/]/).at(-1) ?? '') + '。' + reportText(job.report!);
+  } else if (item?.state === 'interrupted' || (!item && !checking.has(operationKey(job)))) {
+    note = '下载未完成，已保留本次采集，可重新导出。';
+  } else return;
+  await finishExport(job, note);
+  await releaseBlob(job);
+}
+async function cancelBatch(job: Job) {
+  checking.get(operationKey(job))?.abort();
+  await chrome.alarms.clear(watchName(job));
+  if (job.phase === 'collecting') await stopReader(job);
+  if (job.phase === 'downloading') {
+    const item = await findDownload(job);
+    if (item?.state === 'in_progress') await chrome.downloads.cancel(item.id).catch(() => {});
+  }
+  if (job.phase === 'checking' || job.phase === 'downloading') await releaseBlob(job);
+}
+async function exportJob(initial: Job, signal: AbortSignal) {
+  let job = initial;
+  try {
+    const rows = await allReviews(job.id);
+    const result = await prepareExport(
+      rows,
+      job.source,
+      job.target,
+      job.options,
+      new Set(job.omit),
+      {
+        signal,
+        progress: (done, total) => tell('media', { key: operationKey(job), done, total }),
+      },
+    );
+    signal.throwIfAborted();
+    if ('issues' in result) {
+      await phase(job, {
+        phase: 'ready',
+        issues: result.issues,
+        note: '部分图片暂时不能读取。可重试，或为指定评论选择仅导正文。',
+      });
+      await chrome.alarms.clear(watchName(job));
+      return;
+    }
+    if (!result.csv) {
+      await finishExport(job, '没有符合条件的评论。' + reportText(result.report));
+      return;
+    }
+    const id = formats[job.options.format].needsTarget ? job.target!.id : job.source.id;
+    const filename =
+      [job.options.format, id, new Date().toLocaleDateString('sv-SE')].join('-') + '.csv';
+    const url = await makeBlob(job, result.csv, filename);
     job = await phase(job, {
       phase: 'downloading',
       issues: [],
-      blobUrl: result.url,
-      exportedPhotos,
+      blobUrl: url,
+      report: result.report,
       note: '',
     });
+    signal.throwIfAborted();
     const downloadId = await chrome.downloads.download({
-      url: result.url,
+      url,
       filename,
       conflictAction: 'uniquify',
     });
-    job = await phase(job, { downloadId });
+    try {
+      job = await phase(job, { downloadId });
+    } catch (e) {
+      // A clear/replace or the completion event can win the race with the download callback.
+      await chrome.downloads.cancel(downloadId).catch(() => {});
+      throw e;
+    }
     await settle(job);
   } catch (e) {
-    const latest = await currentJob();
-    if (latest?.id === initial.id && ['checking', 'downloading'].includes(latest.phase)) {
-      await phase(latest, {
-        phase: 'ready',
-        note: '导出未完成。' + problem(e),
-        downloadId: undefined,
-        blobUrl: undefined,
-      }).catch(() => {});
-      await closeBlob();
-    }
+    // Only the matching batch, revision and phase can be returned to ready.
+    await finishExport(job, '导出未完成。' + problem(e)).catch(() => {});
+    await releaseBlob(job).catch(() => {});
   }
 }
-async function watchJob() {
+function runExport(job: Job) {
+  const key = operationKey(job);
+  if (checking.has(key)) return;
+  const controller = new AbortController();
+  checking.set(key, controller);
+  void exportJob(job, controller.signal).finally(() => checking.delete(key));
+}
+const keepWatch = (job: Job) => chrome.alarms.create(watchName(job), { periodInMinutes: 0.5 });
+async function watchJob(alarm?: string) {
   const job = await currentJob();
-  if (!job) {
-    await chrome.alarms.clear(watch);
+  if (
+    !job ||
+    (alarm && alarm !== watchName(job)) ||
+    job.phase === 'ready' ||
+    job.phase === 'paused'
+  ) {
+    if (alarm) await chrome.alarms.clear(alarm);
     return;
   }
+  if (!alarm) await keepWatch(job);
   if (job.phase === 'collecting') runCollection(job);
-  if (job.phase === 'checking') exclusive('export:' + job.id, () => exportJob(job));
+  if (job.phase === 'checking') runExport(job);
   if (job.phase === 'downloading') await settle(job);
 }
-const keepWatch = () => chrome.alarms.create(watch, { periodInMinutes: 0.5 });
-chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === watch) void watchJob();
+chrome.alarms.onAlarm.addListener(({ name }) => {
+  if (name.startsWith(watch + ':')) void watchJob(name).catch(() => {});
 });
-chrome.runtime.onStartup.addListener(() => {
-  void keepWatch();
-  void watchJob();
-});
+chrome.runtime.onStartup.addListener(() => void watchJob().catch(() => {}));
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
-  void keepWatch();
+  void chrome.alarms.clear(watch);
+  void watchJob().catch(() => {});
 });
 chrome.downloads.onChanged.addListener((change) => {
-  if (change.state)
-    void currentJob()
-      .then((job) => {
-        if (
-          job?.phase === 'downloading' &&
-          (job.downloadId === undefined || job.downloadId === change.id)
-        )
-          return settle(job);
-      })
-      .catch(() => {});
+  if (!change.state || change.state.current === 'in_progress') return;
+  void currentJob()
+    .then(async (job) => {
+      if (
+        job?.phase === 'downloading' &&
+        (job.downloadId === undefined || job.downloadId === change.id)
+      )
+        await settle(job);
+    })
+    .catch(() => {});
 });
 chrome.tabs.onRemoved.addListener((id) => {
   void currentJob()
@@ -295,29 +383,53 @@ interface Command {
   channel: string;
   action: string;
   tab: number;
-  id: string;
+  id?: string;
+  sourceId?: string;
+  revision?: number;
+  options?: ExportOptions;
   target?: string;
   review?: string;
 }
 async function handle(cmd: Command) {
   if (cmd.action === 'view') {
     const [job, source] = await Promise.all([currentJob(), sourceInTab(cmd.tab)]);
-    return { job: job ?? null, source };
+    let preview;
+    if (job?.phase === 'ready') {
+      const selected = selectReviews(await allReviews(job.id), job.options);
+      preview = {
+        count: selected.rows.length,
+        filtered: selected.filtered,
+        skipped: selected.skipped,
+      };
+    }
+    return { job: job ?? null, source, preview };
   }
   if (cmd.action === 'start') {
     const source = await sourceInTab(cmd.tab);
-    if (!source) throw new Error('请打开 TikTok Shop 美国站的商品详情页。');
-    const job = await startJob(cmd.tab, source, parseTarget(cmd.target ?? ''));
-    await keepWatch();
-    runCollection(job);
-    tell();
+    if (!source || source.id !== cmd.sourceId) throw new Error('当前来源商品已改变，请重新核对。');
+    const { job, previous } = await startJob(cmd.tab, source, cmd.id);
+    try {
+      if (previous) await cancelBatch(previous);
+    } finally {
+      await keepWatch(job);
+      runCollection(job);
+      tell();
+    }
     return {};
   }
   const job = await currentJob();
   if (!job || job.id !== cmd.id) throw new Error('该任务已结束，请重新打开侧栏。');
+  if (cmd.action !== 'discard' && job.revision !== cmd.revision)
+    throw new Error('导出设置或任务状态已变更。');
   switch (cmd.action) {
+    case 'configure': {
+      if (job.phase !== 'ready') throw new Error('请等待当前操作完成。');
+      const options = validateOptions(cmd.options);
+      await phase(job, { ...resetExport, options, revision: job.revision + 1, note: '' });
+      break;
+    }
     case 'invalid': {
-      const rows = await allReviews();
+      const rows = await allReviews(job.id);
       const entries = rows
         .filter((r) => reviewClass(r) === 'invalid')
         .map((r) => ({
@@ -335,6 +447,7 @@ async function handle(cmd: Command) {
           note: '已暂停，可以在原商品页继续。',
         });
         await stopReader(job);
+        await chrome.alarms.clear(watchName(job));
       }
       break;
     case 'resume': {
@@ -347,7 +460,7 @@ async function handle(cmd: Command) {
         tab: cmd.tab,
         note: '',
       });
-      await keepWatch();
+      await keepWatch(next);
       runCollection(next);
       break;
     }
@@ -360,26 +473,38 @@ async function handle(cmd: Command) {
         const omit = current.omit.includes(id)
           ? current.omit.filter((x) => x !== id)
           : [...current.omit, id];
-        return { ...current, omit };
+        return { ...current, revision: current.revision + 1, omit };
       });
       tell();
       break;
     }
     case 'export': {
-      if (job.phase !== 'ready' || job.count !== job.total || !job.counts.eligible)
-        throw new Error('尚无完整可导出的评论。');
-      const next = await phase(job, { phase: 'checking', note: '' });
-      await keepWatch();
-      exclusive('export:' + job.id, () => exportJob(next));
+      if (job.phase !== 'ready' || job.count !== job.total) throw new Error('请先完成采集。');
+      const target = formats[job.options.format].needsTarget
+        ? parseTarget(cmd.target ?? '')
+        : job.target;
+      const sameTarget = target?.shop === job.target?.shop && target?.id === job.target?.id;
+      const next = await phase(job, {
+        phase: 'checking',
+        revision: job.revision + 1,
+        target,
+        note: '',
+        issues: [],
+        omit: sameTarget && job.issues.length ? job.omit : [],
+      });
+      await keepWatch(next);
+      runExport(next);
       break;
     }
-    case 'discard':
-      if (!(await clearJob(job.id, (j) => ['ready', 'paused', 'collecting'].includes(j.phase))))
-        throw new Error('请等待正在进行的导出完成。');
-      if (job.phase === 'collecting') await stopReader(job);
-      await chrome.alarms.clear(watch);
-      tell();
+    case 'discard': {
+      const removed = await clearJob(job.id);
+      try {
+        await cancelBatch(removed);
+      } finally {
+        tell();
+      }
       break;
+    }
     default:
       throw new Error('无法识别的操作。');
   }

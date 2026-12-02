@@ -1,3 +1,5 @@
+import type { ExportOptions, ExportReport } from './formats.ts';
+
 export interface Source {
   id: string;
   title: string;
@@ -13,6 +15,7 @@ export interface Review {
   body: string;
   rating: number | null;
   date: string;
+  timestamp?: string;
   country: string;
   variant: string;
   verified: boolean;
@@ -44,7 +47,9 @@ export interface Job {
   revision: number;
   tab: number;
   source: Source;
-  target: Target;
+  target?: Target;
+  options: ExportOptions;
+  report?: ExportReport;
   phase: 'collecting' | 'paused' | 'ready' | 'checking' | 'downloading';
   page: number;
   total: number | null;
@@ -56,7 +61,6 @@ export interface Job {
   omit: string[];
   blobUrl?: string;
   downloadId?: number;
-  exportedPhotos?: number;
   restartReason?: string;
 }
 export const emptyCounts = (): Counts => ({ eligible: 0, ratingsOnly: 0, invalid: 0, photos: 0 });
@@ -88,11 +92,13 @@ export function reviewClass(r: Review): 'eligible' | 'ratingsOnly' | 'invalid' {
   if (invalidFields(r).length) return 'invalid';
   return r.body.trim() ? 'eligible' : 'ratingsOnly';
 }
+export function isRating(value: number | null): value is number {
+  return value !== null && Number.isInteger(value) && value >= 1 && value <= 5;
+}
 export function invalidFields(r: Review): string[] {
   const fields: string[] = [];
   if (!r.name.trim()) fields.push('昵称');
-  if (r.rating === null || !Number.isInteger(r.rating) || r.rating < 1 || r.rating > 5)
-    fields.push('评分');
+  if (!isRating(r.rating)) fields.push('评分');
   if (!isDate(r.date)) fields.push('发布日期');
   return fields;
 }
@@ -140,75 +146,4 @@ export function advance(job: Job, page: ReviewPage, newRows: Review[]): Job {
     phase: page.more ? 'collecting' : 'ready',
     note: '',
   };
-}
-export const HEADERS = [
-  'name',
-  'body',
-  'dateCreated',
-  'email',
-  'handle',
-  'productId',
-  'imageUrls',
-  'isApproved',
-  'rating',
-  'reply',
-  'replyDateCreated',
-  'sku',
-  'title',
-  'videoUrls',
-  'isVerifiedBuyer',
-  'variantId',
-  'countryCode',
-];
-export function okendoCsv(
-  reviews: Review[],
-  productId: string,
-  resolved: Map<string, string>,
-  omitted: Set<string>,
-) {
-  const rows = reviews.filter((r) => reviewClass(r) === 'eligible');
-  const hasIncentive = rows.some((r) => r.incentivized);
-  const columns = [...HEADERS, 'status'];
-  if (hasIncentive) columns.push('isIncentivized');
-  const lines = [columns];
-  for (const r of rows) {
-    const images = omitted.has(r.id)
-      ? []
-      : r.images.map((source) => {
-          const url = resolved.get(source);
-          if (!url || url.includes(',')) throw new Error('仍有未确认的图片，请重新检查。');
-          return url;
-        });
-    const row = [
-      r.name,
-      r.body,
-      r.date,
-      '',
-      '',
-      productId,
-      images.join(','),
-      'false',
-      String(r.rating),
-      '',
-      '',
-      '',
-      '',
-      '',
-      'false',
-      '',
-      r.country,
-      'pending',
-    ];
-    if (hasIncentive) row.push(String(r.incentivized));
-    lines.push(row);
-  }
-  return (
-    lines
-      .map((row) =>
-        row
-          .map((cell) => (/[",\r\n]/.test(cell) ? '"' + cell.replaceAll('"', '""') + '"' : cell))
-          .join(','),
-      )
-      .join('\r\n') + '\r\n'
-  );
 }

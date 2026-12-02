@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parse } from 'csv-parse/sync';
 import 'fake-indexeddb/auto';
-import { parseTarget, tiktokId, HEADERS, okendoCsv, reviewClass, ChangedPage } from '../src/core.ts';
+import { parseTarget, tiktokId, reviewClass, ChangedPage } from '../src/core.ts';
 import { matchesRequest, parseReviewPage } from '../src/source.ts';
 import { currentJob, startJob, recordPage, editJob, allReviews, clearJob } from '../src/storage.ts';
-import { imageFormat, inspectImages, resolveImage } from '../src/media.ts';
+import { imageFormat, resolveImage } from '../src/media.ts';
+import { defaultOptions, formats, OKENDO_HEADERS } from '../src/formats.ts';
+import { prepareExport } from '../src/export.ts';
 import { originalA, originalB, packet, sampleRow, sourceId, targetId } from './fixtures.ts';
 
 test('product matching preserves distinct long identifiers and rejects lookalike origins', () => {
@@ -47,7 +49,7 @@ test('observe only the current product, page, latest order and all reviews', () 
 });
 test('transactional checkpoint, stable counts across pause, duplicates, drift and two independent exports', async () => {
   for (let run = 0; run < 2; run++) {
-    let job = await startJob(2, { id: sourceId, title: 'Fixture' }, { id: targetId, shop: 'test' });
+    let { job } = await startJob(2, { id: sourceId, title: 'Fixture' });
     const parsed = (i: number) => parseReviewPage(packet(i), sourceId, i);
     job = await recordPage(job, parsed(1), false);
     const prev = job;
@@ -62,7 +64,7 @@ test('transactional checkpoint, stable counts across pause, duplicates, drift an
     );
     await assert.rejects(recordPage(job, parsed(3), false));
     await assert.rejects(recordPage(job, { ...parsed(2), more: false }, false), ChangedPage);
-    assert.equal((await allReviews()).length, 5);
+    assert.equal((await allReviews(job.id)).length, 5);
     assert.deepEqual((await currentJob())?.lastIds, job.lastIds);
     job = await recordPage(job, parsed(1), true);
     for (let i = 2; i <= 19; i++) job = await recordPage(job, parsed(i), false);
@@ -70,20 +72,20 @@ test('transactional checkpoint, stable counts across pause, duplicates, drift an
     assert.equal(job.count, 92);
     assert.equal(job.lastIds.length, 2);
     assert.deepEqual(job.counts, { eligible: 47, ratingsOnly: 45, invalid: 0, photos: 2 });
-    const rows = await allReviews();
+    const rows = await allReviews(job.id);
     assert.equal(new Set(rows.map((r) => r.id)).size, 92);
-    const csv = okendoCsv(
+    const result = await prepareExport(
       rows,
-      targetId,
-      new Map([
-        [originalA, 'https://wsrv.nl/?output=jpg'],
-        [originalB, originalB],
-      ]),
+      job.source,
+      { id: targetId, shop: 'test' },
+      defaultOptions('okendo'),
       new Set(),
+      { fetcher: async () => new Response(png) },
     );
-    const copied = parse(csv, { columns: true });
+    assert.ok('csv' in result);
+    const copied = parse(result.csv, { columns: true });
     assert.equal(copied.length, 47);
-    assert.deepEqual(Object.keys(copied[0]), [...HEADERS, 'status']);
+    assert.deepEqual(Object.keys(copied[0]), OKENDO_HEADERS);
     assert.deepEqual(new Set(copied.map((r) => r.rating)), new Set(['1', '2', '3', '4', '5']));
     assert.ok(copied.every((r) => r.status === 'pending' && r.isApproved === 'false'));
     assert.equal(copied[0].body, '你好, "review"\nMe encanta 💚');
@@ -91,17 +93,17 @@ test('transactional checkpoint, stable counts across pause, duplicates, drift an
     assert.equal(copied[0].isApproved, 'false');
     assert.equal(copied[0].isVerifiedBuyer, 'false');
     assert.equal(copied[0].videoUrls, '');
-    await clearJob(job.id, () => true);
+    await clearJob(job.id);
     assert.equal(await currentJob(), undefined);
-    assert.deepEqual(await allReviews(), []);
+    await assert.rejects(allReviews(job.id));
   }
 });
 test('empty verified collection and invalid fields are separate from star-only feedback', async () => {
-  const j = await startJob(1, { id: sourceId, title: 'Empty' }, { id: targetId, shop: 't' });
+  const { job: j } = await startJob(1, { id: sourceId, title: 'Empty' });
   const zero = await recordPage(j, parseReviewPage(packet(1, 0), sourceId, 1), false);
   assert.equal(zero.phase, 'ready');
   assert.equal(zero.counts.eligible, 0);
-  await clearJob(j.id, () => true);
+  await clearJob(j.id);
   assert.equal(reviewClass({ ...sampleRow(), body: '  ' }), 'ratingsOnly');
   for (const v of [{ name: '' }, { rating: 6 }, { date: '2026-02-30' }])
     assert.equal(reviewClass({ ...sampleRow(), ...v }), 'invalid');
@@ -127,26 +129,33 @@ test('anonymous image reads, conversion, multiple images, retry and per-review o
   };
   const a = { ...sampleRow(), id: '1', images: [originalB, originalA], incentivized: true };
   const b = { ...sampleRow(), id: '2', images: [originalA] };
-  const checked = await inspectImages([a, b], new Set(), fetcher);
+  const write = (omit: string[]) =>
+    prepareExport(
+      [a, b],
+      { id: sourceId, title: 'test' },
+      { id: targetId, shop: 'test' },
+      defaultOptions('okendo'),
+      new Set(omit),
+      { fetcher },
+    );
+  const checked = await write([]);
+  assert.ok('issues' in checked);
   assert.deepEqual(checked.issues[0].images, [1]);
   assert.equal(seen.get(originalA), 1);
   assert.equal(checked.issues.length, 1);
-  assert.throws(() => okendoCsv([a, b], targetId, checked.resolved, new Set()));
-  const partial = parse(okendoCsv([a, b], targetId, checked.resolved, new Set(['1'])), {
-    columns: true,
-  });
+  const result = await write(['1']);
+  assert.ok('csv' in result);
+  const partial = parse(result.csv, { columns: true });
   assert.equal(partial[0].imageUrls, '');
   assert.ok(partial[1].imageUrls.startsWith('https://wsrv.nl/'));
   assert.equal(partial[0].isIncentivized, 'true');
-  assert.deepEqual(Object.keys(partial[0]), [...HEADERS, 'status', 'isIncentivized']);
+  assert.deepEqual(Object.keys(partial[0]), [...OKENDO_HEADERS, 'isIncentivized']);
   assert.ok(partial.every((r) => r.status === 'pending'));
   fail = false;
-  const retry = await inspectImages([a, b], new Set(), fetcher);
-  assert.deepEqual(retry.issues, []);
-  assert.equal(
-    parse(okendoCsv([a], targetId, retry.resolved, new Set()), { columns: true })[0].imageUrls,
-    [originalB, retry.resolved.get(originalA)].join(','),
-  );
+  const retry = await write([]);
+  assert.ok('csv' in retry);
+  const [first, second] = parse(retry.csv, { columns: true });
+  assert.equal(first.imageUrls, [originalB, second.imageUrls].join(','));
 });
 test('file signatures distinguish HEIC, AVIF, WebP and HTML placeholders', async () => {
   const heic = Uint8Array.from([
@@ -165,6 +174,8 @@ test('file signatures distinguish HEIC, AVIF, WebP and HTML placeholders', async
   assert.equal(imageFormat(new TextEncoder().encode('xxxxftypavif')), null);
   assert.equal(imageFormat(new TextEncoder().encode('<html>')), null);
   await assert.rejects(
-    resolveImage(originalB, async () => new Response(png, { headers: { 'content-type': 'text/html' } })),
+    resolveImage(originalB, formats.okendo.media!, {
+      fetcher: async () => new Response(png, { headers: { 'content-type': 'text/html' } }),
+    }),
   );
 });

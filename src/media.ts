@@ -1,4 +1,5 @@
-import { problem, reviewClass, type MediaIssue, type Review } from './core.ts';
+import { problem, type MediaIssue, type Review } from './core.ts';
+import type { ImageFormat, MediaPolicy } from './formats.ts';
 
 const imageHosts = [
   'ttcdn-us.com',
@@ -22,10 +23,10 @@ function imageUrl(value: string) {
   ) {
     throw new Error('该图片地址超出扩展可匿名检查的媒体域名。');
   }
-  // Okendo separates attachments with a literal comma. Verify the encoded URL we will actually export.
+  // Both app templates separate attachments with a literal comma. Verify the encoded URL we will actually export.
   return u.href.replaceAll(',', '%2C');
 }
-export function imageFormat(b: Uint8Array): 'jpeg' | 'png' | 'webp' | 'heic' | null {
+export function imageFormat(b: Uint8Array): ImageFormat | null {
   const ascii = (start: number, length: number) =>
     String.fromCharCode(...b.slice(start, start + length));
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpeg';
@@ -40,12 +41,18 @@ export function imageFormat(b: Uint8Array): 'jpeg' | 'png' | 'webp' | 'heic' | n
   return null;
 }
 type Fetcher = typeof fetch;
-async function check(url: string, fetcher: Fetcher) {
+export interface MediaServices {
+  fetcher?: Fetcher;
+  signal?: AbortSignal;
+  progress?: (done: number, total: number) => void;
+}
+async function check(url: string, fetcher: Fetcher, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(18000);
   const res = await fetcher(url, {
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
     cache: 'no-store',
-    signal: AbortSignal.timeout(18000),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (!res.ok || res.status === 206) throw new Error('匿名读取返回 HTTP ' + res.status + '。');
   const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
@@ -57,7 +64,10 @@ async function check(url: string, fetcher: Fetcher) {
     webp: ['image/webp'],
     heic: ['image/heic', 'image/heif', 'image/heic-sequence'],
   };
-  if (!format || (type && type !== 'application/octet-stream' && !compatible[format].includes(type)))
+  if (
+    !format ||
+    (type && type !== 'application/octet-stream' && !compatible[format].includes(type))
+  )
     throw new Error('文件格式或响应类型不是受支持的买家图片。');
   if (format !== 'heic' && typeof createImageBitmap === 'function') {
     try {
@@ -67,52 +77,125 @@ async function check(url: string, fetcher: Fetcher) {
       throw new Error('图片文件未能完整解码，请重试或选择该条仅导正文。');
     }
   }
-  return format;
+  return { format, blob };
 }
-export async function resolveImage(source: string, fetcher: Fetcher = fetch): Promise<string> {
-  const url = imageUrl(source);
-  if ((await check(url, fetcher)) !== 'webp') return url;
-  const converted = new URL('https://wsrv.nl/');
-  converted.searchParams.set('url', url);
-  converted.searchParams.set('output', 'jpg');
-  if ((await check(converted.href, fetcher)) !== 'jpeg') throw new Error('转换服务没有返回 JPEG。');
-  return converted.href;
+
+async function sameImageAt(
+  url: string,
+  reference: { format: ImageFormat; blob: Blob },
+  fetcher: Fetcher,
+  signal?: AbortSignal,
+) {
+  try {
+    const image = await check(url, fetcher, signal);
+    if (reference.format !== image.format || reference.blob.size !== image.blob.size) return false;
+    const [expected, actual] = await Promise.all([
+      reference.blob.arrayBuffer(),
+      image.blob.arrayBuffer(),
+    ]);
+    const bytes = new Uint8Array(actual);
+    return new Uint8Array(expected).every((byte, i) => byte === bytes[i]);
+  } catch {
+    signal?.throwIfAborted();
+    return false;
+  }
+}
+
+// In a nested URL, these characters need escaping for the conversion service to receive the original address.
+const nestedDelimiters = /[%&+#,]/;
+
+export async function resolveImage(
+  source: string,
+  policy: MediaPolicy,
+  { fetcher = fetch, signal }: MediaServices = {},
+) {
+  let url = imageUrl(source);
+  const original = await check(url, fetcher, signal);
+  const direct = policy.directFormats.includes(original.format);
+  const needsEscapes = direct ? url.includes('%') : nestedDelimiters.test(url);
+  if (policy.verifyGalleryUrl && needsEscapes) {
+    const clean = new URL(url);
+    clean.search = '';
+    clean.hash = '';
+    // Some TikTok URLs work without tracking parameters. Signed URLs may require them or select a different image.
+    if (clean.href !== url && (await sameImageAt(clean.href, original, fetcher, signal))) {
+      url = clean.href;
+    }
+  }
+
+  let output = original;
+  if (!direct) {
+    const converted = new URL(
+      policy.verifyGalleryUrl ? 'https://wsrv.nl/buyer-review.jpg' : 'https://wsrv.nl/',
+    );
+    if (policy.verifyGalleryUrl && !nestedDelimiters.test(url)) {
+      converted.search = '?url=' + url + '&output=jpg';
+    } else {
+      converted.searchParams.set('url', url);
+      converted.searchParams.set('output', 'jpg');
+    }
+    url = converted.href;
+    output = await check(url, fetcher, signal);
+    if (output.format !== 'jpeg') throw new Error('转换服务没有返回 JPEG。');
+  }
+
+  // Judge.me's gallery re-escapes each percent sign in the imported picture URL.
+  if (
+    policy.verifyGalleryUrl &&
+    url.includes('%') &&
+    !(await sameImageAt(url.replaceAll('%', '%25'), output, fetcher, signal))
+  ) {
+    throw new Error('Judge.me 大图链接重新编码后无法读取同一张图片。');
+  }
+  return url;
 }
 export async function inspectImages(
   rows: Review[],
+  policy: MediaPolicy,
   omit: Set<string>,
-  fetcher: Fetcher = fetch,
-  progress?: (done: number, total: number) => void,
+  services: MediaServices = {},
 ) {
-  const eligible = rows.filter((r) => reviewClass(r) === 'eligible' && !omit.has(r.id));
-  const urls = [...new Set(eligible.flatMap((r) => r.images))];
+  const candidates = rows.filter((r) => !omit.has(r.id));
+  const urls = [...new Set(candidates.flatMap((r) => r.images))];
   const resolved = new Map<string, string>(),
     errors = new Map<string, string>();
   let next = 0,
     done = 0;
   async function worker() {
     while (next < urls.length) {
+      services.signal?.throwIfAborted();
       const src = urls[next++];
       try {
-        resolved.set(src, await resolveImage(src, fetcher));
-      } catch (error) {
-        errors.set(src, problem(error));
+        resolved.set(src, await resolveImage(src, policy, services));
+      } catch (e) {
+        services.signal?.throwIfAborted();
+        errors.set(src, problem(e));
       }
-      progress?.(++done, urls.length);
+      services.progress?.(++done, urls.length);
     }
   }
   await Promise.all(Array.from({ length: Math.min(3, urls.length) }, worker));
-  const issues: MediaIssue[] = [];
-  for (const row of eligible) {
-    const failed = row.images.flatMap((url, i) => (errors.has(url) ? [i + 1] : []));
-    if (failed.length)
+  const images = new Map<string, string[]>(),
+    issues: MediaIssue[] = [];
+  for (const r of candidates) {
+    const accepted: string[] = [],
+      failed: number[] = [];
+    for (const [index, src] of r.images.entries()) {
+      const url = resolved.get(src);
+      if (url) accepted.push(url);
+      else failed.push(index + 1);
+      if (accepted.length === policy.maxImages) break;
+    }
+    images.set(r.id, accepted);
+    if (failed.length && accepted.length < policy.maxImages) {
       issues.push({
-        id: row.id,
-        name: row.name,
-        date: row.date,
+        id: r.id,
+        name: r.name,
+        date: r.date,
         images: failed,
-        reason: errors.get(row.images[failed[0] - 1])!,
+        reason: errors.get(r.images[failed[0] - 1])!,
       });
+    }
   }
-  return { resolved, issues };
+  return { images, issues };
 }

@@ -44,11 +44,6 @@ h1 {
   letter-spacing: -0.045em;
   line-height: 1.2;
 }
-header p {
-  color: #506862;
-  font-size: 12px;
-  margin-top: 4px;
-}
 h2,
 label {
   display: block;
@@ -61,8 +56,7 @@ section,
 form#start-form {
   margin: 0 0 20px;
 }
-.source-box,
-.target-block {
+.source-box {
   background: #fff;
   border: 1px solid #dce3dd;
   border-radius: 10px;
@@ -74,8 +68,7 @@ form#start-form {
   line-height: 1.45;
   display: block;
 }
-.source-box small,
-.target-block small {
+.source-box small {
   display: block;
   color: #536861;
   font-variant-numeric: tabular-nums;
@@ -84,7 +77,8 @@ form#start-form {
 small:empty {
   display: none;
 }
-input {
+select,
+input[type='url'] {
   display: block;
   width: 100%;
   height: 42px;
@@ -105,6 +99,7 @@ button {
   padding: 7px 13px;
 }
 button:focus-visible,
+select:focus-visible,
 input:focus-visible {
   outline: 3px solid #168574;
   outline-offset: 2px;
@@ -171,30 +166,7 @@ progress::-webkit-progress-bar {
 progress::-webkit-progress-value {
   background: #187561;
 }
-.counts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  background: #dce4dd;
-  border: 1px solid #dce4dd;
-  border-radius: 9px;
-  overflow: hidden;
-}
-.counts div {
-  background: white;
-  padding: 8px 12px;
-}
-.counts dt {
-  font-size: 12px;
-  color: #51655b;
-}
-.counts dd {
-  margin: 0;
-  font-size: 21px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-.notice,
+.success,
 .error,
 .note {
   font-size: 13px;
@@ -203,7 +175,7 @@ progress::-webkit-progress-value {
   margin-bottom: 16px;
   overflow-wrap: anywhere;
 }
-.notice {
+.note.success {
   background: #e1eee6;
 }
 .error {
@@ -237,13 +209,6 @@ progress::-webkit-progress-value {
   justify-content: flex-start;
   margin-top: 10px;
 }
-footer {
-  border-top: 1px solid #dce3de;
-  padding-top: 15px;
-  margin-top: 22px;
-  color: #53675f;
-  font-size: 12px;
-}
 dialog {
   max-width: min(330px, 92vw);
   border: 1px solid #c9d5cc;
@@ -267,4 +232,57 @@ summary {
 details ul {
   padding-left: 19px;
   overflow-wrap: anywhere;
+}
+
+fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+#export-form {
+  margin-bottom: 16px;
+}
+#target-block,
+.stars {
+  margin-top: 16px;
+}
+legend {
+  padding: 0;
+  font-weight: 680;
+}
+#ratings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+#ratings label,
+.photo-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 38px;
+  margin: 0;
+  font-weight: 500;
+  cursor: pointer;
+}
+input[type='checkbox'] {
+  accent-color: #146855;
+}
+.photo-choice {
+  margin-bottom: 8px;
+}
+.preview {
+  background: #e6efe9;
+  border-radius: 7px;
+  padding: 10px 12px;
+}
+.preview .hint {
+  margin-top: 3px;
+}
+#settings > legend {
+  margin-bottom: 12px;
+}
+.format-note {
+  margin: 8px 0 0;
 }

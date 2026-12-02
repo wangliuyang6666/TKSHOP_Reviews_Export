@@ -5,8 +5,8 @@ import {
   type Review,
   type ReviewPage,
   type Source,
-  type Target,
 } from './core.ts';
+import { defaultOptions } from './formats.ts';
 
 let connection: Promise<IDBDatabase> | undefined;
 function db() {
@@ -65,25 +65,44 @@ async function transact<T>(
   }
 }
 async function load(tx: IDBTransaction): Promise<Job | undefined> {
-  return request(tx.objectStore('job').get('active'));
+  const job = await request<(Job & { exportedPhotos?: number }) | undefined>(
+    tx.objectStore('job').get('active'),
+  );
+  // Version 0.1 stored a Shopify target and day-only reviews in these same stores.
+  if (job && !job.options) {
+    job.options = defaultOptions('okendo');
+    if (job.phase === 'downloading') {
+      job.report = {
+        count: job.counts.eligible,
+        photos: job.exportedPhotos ?? 0,
+        filtered: 0,
+        skipped: { 缺少正文: job.counts.ratingsOnly, 缺少必填字段: job.counts.invalid },
+      };
+    }
+  }
+  return job;
 }
 async function save(tx: IDBTransaction, job: Job) {
   await request(tx.objectStore('job').put(job, 'active'));
 }
 export const currentJob = () => transact(['job'], 'readonly', load);
-export const allReviews = (): Promise<Review[]> =>
-  transact(['reviews'], 'readonly', (tx) =>
-    request(tx.objectStore('reviews').index('ordinal').getAll()),
-  );
-export async function startJob(tab: number, source: Source, target: Target) {
+export const allReviews = (id: string): Promise<Review[]> =>
+  transact(['job', 'reviews'], 'readonly', async (tx) => {
+    if ((await load(tx))?.id !== id) throw new Error('这批评论已被清除或替换。');
+    return request(tx.objectStore('reviews').index('ordinal').getAll());
+  });
+export async function startJob(tab: number, source: Source, replaceId?: string) {
   return transact(['job', 'reviews'], 'readwrite', async (tx) => {
-    if (await load(tx)) throw new Error('请先完成或放弃当前任务。');
+    const previous = await load(tx);
+    if (previous?.id !== replaceId || previous?.source.id === source.id) {
+      throw new Error('当前批次已变更，请核对来源商品后重试。');
+    }
     const job: Job = {
       id: crypto.randomUUID(),
       revision: 1,
       tab,
       source,
-      target,
+      options: defaultOptions(),
       phase: 'collecting',
       page: 0,
       total: null,
@@ -96,7 +115,7 @@ export async function startJob(tab: number, source: Source, target: Target) {
     };
     await request(tx.objectStore('reviews').clear());
     await save(tx, job);
-    return job;
+    return { job, previous };
   });
 }
 export async function editJob(id: string, apply: (job: Job) => Job) {
@@ -136,14 +155,14 @@ export async function recordPage(expected: Job, page: ReviewPage, restart: boole
     return updated;
   });
 }
-export async function clearJob(id: string, check: (job: Job) => boolean) {
+export async function clearJob(id: string) {
   return transact(['job', 'reviews'], 'readwrite', async (tx) => {
     const job = await load(tx);
-    if (!job || job.id !== id || !check(job)) return false;
+    if (!job || job.id !== id) throw new Error('这批评论已被清除或替换。');
     await Promise.all([
       request(tx.objectStore('reviews').clear()),
       request(tx.objectStore('job').delete('active')),
     ]);
-    return true;
+    return job;
   });
 }
