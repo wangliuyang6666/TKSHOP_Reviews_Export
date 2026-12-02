@@ -52,11 +52,10 @@ jobs:
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
         run: node tests/update-browser.mjs
         shell: bash
-      - name: Verify update from the previous release
+      - name: Verify updates from published releases
         env:
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
-          TKSHOP_UPDATE_FROM: '0.3.0'
-        run: node tests/update-browser.mjs
+        run: node scripts/verify-browser.mjs upgrades
         shell: bash
       - name: Verify the English interface
         env:

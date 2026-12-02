@@ -46,7 +46,7 @@ npm run verify:browser
 | 测试 | 内容 |
 | --- | --- |
 | `node tests/update-browser.mjs` | 绑定安装目录、重启后权限保留、任务进行中等待、一键更新到下一版本，然后用更新后的目录跑一遍 `tests/browser.mjs` |
-| `TKSHOP_UPDATE_FROM=0.3.0 node tests/update-browser.mjs` | 安装已发布的 0.3.0，一键更新到当前构建 |
+| `TKSHOP_UPDATE_FROM=<版本> node tests/update-browser.mjs` | 对 `tests/releases/` 里每个比当前构建旧的版本：安装它，一键更新到当前构建 |
 | `TKSHOP_TEST_LOCALE=en node tests/browser.mjs` | 在英文界面下跑采集与导出全流程 |
 
 `tests/browser.mjs` 用 `tests/shop-fixture.html` 和请求拦截搭出一个合成的商品页，92 条合成评论，覆盖：验证中断与恢复、分页断点、三种 CSV、星级与带图筛选、图片失败、取消下载、重复下载、替换批次，以及逐语言检查界面文案。

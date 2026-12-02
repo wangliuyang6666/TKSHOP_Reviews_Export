@@ -53,7 +53,7 @@ git push origin v<版本号>
    - 新建 `tests/releases/<版本号>/`。
    - 放入 Release 里的安装包（用 `update.json` 里的 SHA-256 核对）。
    - 放入 `git show v<版本号>:src/update-package.ts` 的原样拷贝，文件头加上"冻结拷贝"的说明。如果它引用了别的模块，把引用改成能独立运行的最小形式，不要改校验逻辑。
-   - 把 `.github/workflows/release.yml` 里的 `TKSHOP_UPDATE_FROM` 改为这个版本。
+   - 不需要改 CI，它会对 `tests/releases/` 里每个比当前构建旧的版本跑升级测试。
 
 ## 出错时
 

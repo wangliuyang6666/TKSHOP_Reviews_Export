@@ -55,7 +55,8 @@ node scripts/release.mjs verify <目录> <版本号>
 已安装的客户端用它自己那一版的校验器检查新安装包。为了保证下一个版本仍能被它安装，每次发布后：
 
 1. 新建 `tests/releases/<版本>/`，放入 Release 里的安装包和该标签处 `src/update-package.ts` 的原样拷贝。
-2. 把 `.github/workflows/release.yml` 里的 `TKSHOP_UPDATE_FROM` 改为这个版本。
+
+不需要改 CI：`node scripts/verify-browser.mjs upgrades` 会对目录里每一个比当前构建旧的版本跑一遍真实升级。版本号还没有提升时，刚发布的那个版本会被跳过，下一次改版本号后自动纳入。
 
 `tests/package.test.mjs` 会用目录里每一个冻结的校验器检查新安装包。
 

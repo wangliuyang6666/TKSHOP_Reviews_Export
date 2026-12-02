@@ -29,7 +29,8 @@ for (const release of await readdir('tests/releases')) {
     const frozen = await import('./releases/' + release + '/update-package.ts');
     const checked = await frozen.verifiedFiles(zip, metadata);
     assert.equal(checked.manifest.version, version);
-    assert.equal(frozen.newer(version, release), true);
+    // A build with a released version number is that release, not an update to it.
+    assert.equal(frozen.newer(version, release), version !== release);
   });
 }
 

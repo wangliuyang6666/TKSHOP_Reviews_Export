@@ -21,6 +21,8 @@ const built = JSON.parse(await readFile('dist/manifest.json', 'utf8')).version;
 // By default this build updates to a renamed copy of itself. Set TKSHOP_UPDATE_FROM to a
 // version under tests/releases/ to install that published package and update it to this build.
 const from = process.env.TKSHOP_UPDATE_FROM;
+// 0.3.0 predates message keys: it shows and stores Chinese wording, and has its own quirks.
+const legacy = from === '0.3.0';
 const base = from ?? built;
 const next = from ? built : base.replace(/\d+$/, (n) => String(Number(n) + 1));
 const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -35,7 +37,7 @@ const original = unzipSync(
   ),
 );
 const future = {};
-// Published releases are frozen and show Chinese wording. Builds from this tree expose the
+// 0.3.0 only shows Chinese wording. Later releases and builds from this tree expose the
 // key of what they show, so their checks do not depend on the browser's language.
 const shows = (page, selector, key, legacyText, options = {}) =>
   page.waitForFunction(
@@ -47,7 +49,7 @@ const shows = (page, selector, key, legacyText, options = {}) =>
     selector,
     key,
     legacyText,
-    !!from,
+    legacy,
   );
 let browser, id, setup, panel;
 const row = { ...sampleRow(), ordinal: 0 };
@@ -323,13 +325,13 @@ try {
   await browser.close();
   await open();
   await openPanel(base);
-  // Published releases are frozen: 0.3.0 does not restore the badge after a restart.
+  // 0.3.0 does not restore the badge after a restart.
   await panel.waitForFunction(
     async (frozen) =>
       !document.querySelector('#update-now').hidden &&
       (frozen || (await chrome.action.getBadgeText({})) === 'NEW'),
     {},
-    !!from,
+    legacy,
   );
   const restored = await dbOp(panel, 'tkshop-extension-updates', 'get', { key: 'state' });
   assert.equal(restored.nextCheck, cached.nextCheck);
@@ -375,12 +377,12 @@ try {
     phase: 'paused',
     revision: job.revision + 1,
     // The release that was running wrote the pause. 0.3.0 stored its wording.
-    ...(from
+    ...(legacy
       ? { note: '已暂停，可以在原商品页继续。' }
       : { notice: { tone: 'info', text: { key: 'note.paused' } } }),
   });
   // The new panel still shows a note that an older release left behind.
-  if (from)
+  if (legacy)
     await panel.waitForFunction(() => {
       const note = document.querySelector('#task-note');
       return note.dataset.msg === 'legacy.text' && note.textContent.includes('已暂停');
