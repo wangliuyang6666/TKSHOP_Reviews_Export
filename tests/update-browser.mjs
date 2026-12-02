@@ -49,8 +49,10 @@ async function open() {
   browser = await puppeteer.launch({
     executablePath,
     pipe: true,
-    headless: true,
+    headless: 'new',
     enableExtensions: true,
+    ignoreDefaultArgs: ['--disable-extensions'],
+    protocolTimeout: 30000,
     userDataDir: profile,
     args: ['--load-extension=' + folder],
   });
@@ -164,7 +166,7 @@ async function chooseDirectory() {
       return dir;
     };
   });
-  const cdp = await setup.createCDPSession();
+  const cdp = await setup.target().createCDPSession();
   const data = { items: [], files: [folder], dragOperationsMask: 1 };
   for (const type of ['dragEnter', 'dragOver', 'drop'])
     await cdp.send('Input.dispatchDragEvent', { type, x: 35, y: 45, data });
@@ -222,6 +224,7 @@ try {
     }),
   );
   await open();
+  console.log('Testing folder authorization in ' + (await browser.version()));
   await chooseDirectory();
   await browser.close();
   await setWriteDecision(2);
@@ -243,6 +246,7 @@ try {
     return [handle.kind, await handle.queryPermission({ mode: 'readwrite' })];
   });
   assert.deepEqual(grant, ['directory', 'granted']);
+  console.log('The saved folder handle and its permission survived the browser restart.');
   await openPanel(base);
   await panel.waitForFunction(() =>
     document.querySelector('#update-version').textContent.includes('v'),

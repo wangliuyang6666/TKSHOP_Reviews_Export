@@ -28,10 +28,12 @@ const supplied = [];
 async function openChrome() {
   browser = await puppeteer.launch({
     executablePath,
-    headless: true,
+    headless: 'new',
     pipe: true,
     userDataDir: profile,
     enableExtensions: true,
+    ignoreDefaultArgs: ['--disable-extensions'],
+    protocolTimeout: 30000,
     args: ['--load-extension=' + extensionDir, '--disable-background-timer-throttling'],
   });
   const worker = await browser.waitForTarget(

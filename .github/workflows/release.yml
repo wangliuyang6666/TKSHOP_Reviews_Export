@@ -56,9 +56,12 @@ jobs:
           chrome-version: '120.0.6099.109'
       - name: Verify minimum supported Chrome
         if: runner.os == 'Windows'
+        timeout-minutes: 5
         env:
           CHROME_BIN: ${{ steps.minimum.outputs.chrome-path }}
-        run: node tests/update-browser.mjs
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit puppeteer-core@21.8.0
+          node tests/update-browser.mjs
         shell: bash
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: github.ref_type == 'tag' && runner.os == 'macOS'
