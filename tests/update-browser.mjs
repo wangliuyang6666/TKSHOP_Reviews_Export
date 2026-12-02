@@ -17,11 +17,23 @@ if (!executablePath) throw Error('Set CHROME_BIN to Chrome for Testing');
 const tmp = await realpath(await mkdtemp(join(homedir(), 'tkshop-update-browser-')));
 const folder = join(tmp, 'extension'),
   profile = join(tmp, 'profile');
-const base = JSON.parse(await readFile('dist/manifest.json', 'utf8')).version;
-const next = base.replace(/\d+$/, (n) => String(Number(n) + 1));
+const built = JSON.parse(await readFile('dist/manifest.json', 'utf8')).version;
+// By default this build updates to a renamed copy of itself. Set TKSHOP_UPDATE_FROM to a
+// version under tests/releases/ to install that published package and update it to this build.
+const from = process.env.TKSHOP_UPDATE_FROM;
+const base = from ?? built;
+const next = from ? built : base.replace(/\d+$/, (n) => String(Number(n) + 1));
 const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
 const testKey = keys.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
-const original = unzipSync(await readFile(join('release', packageName(base))));
+const withTestKey = (path, bytes) =>
+  path.endsWith('.js')
+    ? Buffer.from(Buffer.from(bytes).toString().replaceAll(signingPublicKey, testKey))
+    : bytes;
+const original = unzipSync(
+  await readFile(
+    from ? join('tests', 'releases', from, packageName(from)) : join('release', packageName(base)),
+  ),
+);
 const future = {};
 let browser, id, setup, panel;
 const row = { ...sampleRow(), ordinal: 0 };
@@ -185,18 +197,25 @@ async function openPanel(version) {
   await panel.goto('chrome-extension://' + id + '/versions/' + version + '/panel.html');
 }
 try {
+  let rekeyed = false;
   for (const [path, originalBytes] of Object.entries(original)) {
-    const bytes = path.endsWith('.js')
-      ? Buffer.from(Buffer.from(originalBytes).toString().replaceAll(signingPublicKey, testKey))
-      : originalBytes;
+    const bytes = withTestKey(path, originalBytes);
+    rekeyed ||= bytes !== originalBytes && !Buffer.from(originalBytes).equals(bytes);
     await mkdir(dirname(join(folder, path)), { recursive: true });
     await writeFile(join(folder, path), bytes);
+    if (from) continue;
     const nextPath = path.replace('versions/' + base + '/', 'versions/' + next + '/');
     future[nextPath] =
       path === 'manifest.json'
         ? Buffer.from(Buffer.from(bytes).toString().replaceAll(base, next))
         : bytes;
   }
+  assert.ok(rekeyed, 'The installed package does not embed the release public key');
+  if (from)
+    for (const [path, bytes] of Object.entries(
+      unzipSync(await readFile(join('release', packageName(next)))),
+    ))
+      future[path] = withTestKey(path, bytes);
   const zip = zipSync(future);
   const metadata = Buffer.from(
     JSON.stringify({
@@ -260,8 +279,13 @@ try {
   await browser.close();
   await open();
   await openPanel(base);
-  await panel.waitForFunction(async () =>
-    !document.querySelector('#update-now').hidden && (await chrome.action.getBadgeText({})) === 'NEW',
+  // Published releases are frozen: 0.3.0 does not restore the badge after a restart.
+  await panel.waitForFunction(
+    async (frozen) =>
+      !document.querySelector('#update-now').hidden &&
+      (frozen || (await chrome.action.getBadgeText({})) === 'NEW'),
+    {},
+    !!from,
   );
   const restored = await dbOp(panel, 'tkshop-extension-updates', 'get', { key: 'state' });
   assert.equal(restored.nextCheck, cached.nextCheck);

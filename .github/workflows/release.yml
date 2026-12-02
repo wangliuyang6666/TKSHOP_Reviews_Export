@@ -40,6 +40,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run package
+      - name: Verify released clients accept this package
+        run: node --test tests/package.test.mjs
       - uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2
         id: chrome
         with:
@@ -47,6 +49,12 @@ jobs:
       - name: Verify review export and signed update
         env:
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
+        run: node tests/update-browser.mjs
+        shell: bash
+      - name: Verify update from the previous release
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
+          TKSHOP_UPDATE_FROM: '0.3.0'
         run: node tests/update-browser.mjs
         shell: bash
       - uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2
