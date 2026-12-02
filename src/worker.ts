@@ -11,12 +11,7 @@ import {
   type Source,
 } from './core.ts';
 import { prepareExport } from './export.ts';
-import {
-  formats,
-  selectReviews,
-  validateOptions,
-  type ExportOptions,
-} from './formats.ts';
+import { formats, selectReviews, validateOptions, type ExportOptions } from './formats.ts';
 import { fail, isMsg, msg, Problem, toMsg, type Msg, type Tone } from './message.ts';
 import {
   allReviews,
@@ -66,8 +61,7 @@ async function phase(expected: Job, patch: Partial<Job>) {
   return next;
 }
 async function ensureReader(job: Job) {
-  if ((await sourceInTab(job.tab))?.id !== job.source.id)
-    throw fail('error.resumeOnOrigin');
+  if ((await sourceInTab(job.tab))?.id !== job.source.id) throw fail('error.resumeOnOrigin');
   const ping = () =>
     chrome.tabs.sendMessage(job.tab, { channel: 'tk-page', action: 'ping' }).catch(() => null);
   let reader = await ping();
@@ -419,8 +413,7 @@ async function handle(cmd: Command) {
   }
   const job = await currentJob();
   if (!job || job.id !== cmd.id) throw fail('error.jobEnded');
-  if (cmd.action !== 'discard' && job.revision !== cmd.revision)
-    throw fail('error.staleRevision');
+  if (cmd.action !== 'discard' && job.revision !== cmd.revision) throw fail('error.staleRevision');
   switch (cmd.action) {
     case 'configure': {
       if (job.phase !== 'ready') throw fail('error.busy');
@@ -452,8 +445,7 @@ async function handle(cmd: Command) {
       break;
     case 'resume': {
       if (job.phase !== 'paused') break;
-      if ((await sourceInTab(cmd.tab))?.id !== job.source.id)
-        throw fail('error.openSourceProduct');
+      if ((await sourceInTab(cmd.tab))?.id !== job.source.id) throw fail('error.openSourceProduct');
       const next = await phase(job, {
         phase: 'collecting',
         revision: job.revision + 1,
@@ -519,7 +511,8 @@ chrome.runtime.onMessage.addListener((cmd: Command, sender, respond) => {
   )
     return;
   const result = ['start', 'resume', 'export'].includes(cmd.action)
-    ? guardTask(() => handle(cmd)) : handle(cmd);
+    ? guardTask(() => handle(cmd))
+    : handle(cmd);
   void result.then(
     (data) => respond({ ok: true, ...data }),
     (e) => respond({ ok: false, error: toMsg(e) }),

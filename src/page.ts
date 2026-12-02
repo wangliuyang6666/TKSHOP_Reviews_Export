@@ -6,7 +6,8 @@ const recent = /^(most recent|recent|newest(?: first)?|latest|時間最近|最�
 const recommended = /^(recommended|most relevant|推薦|推荐)$/i;
 const next = /^(next(?: page)?|下一個|下一个|下一頁|下一页)$/i;
 const prev = /^(previous(?: page)?|prev|上一個|上一个|上一頁|上一页)$/i;
-const reset = /^(reset(?: all)? filters?|clear(?: all)? filters?|重設篩選條件|重置筛选条件|重置筛选)$/i;
+const reset =
+  /^(reset(?: all)? filters?|clear(?: all)? filters?|重設篩選條件|重置筛选条件|重置筛选)$/i;
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 let activeRead: { key: string; controller: AbortController } | undefined;
 const section = () => document.querySelector<HTMLElement>('#pdp-review-section');
@@ -25,7 +26,11 @@ function challenge() {
         )),
   );
 }
-async function until<T>(fn: () => T | undefined | null | false, message: Msg, ms = 9000): Promise<T> {
+async function until<T>(
+  fn: () => T | undefined | null | false,
+  message: Msg,
+  ms = 9000,
+): Promise<T> {
   const deadline = Date.now() + ms;
   do {
     activeRead?.controller.signal.throwIfAborted();
@@ -48,7 +53,9 @@ function press(e: HTMLElement) {
   e.click();
 }
 function sortControl() {
-  return [...(section()?.querySelectorAll<HTMLElement>('[data-testid="tux-web-select"]') ?? [])].find(
+  return [
+    ...(section()?.querySelectorAll<HTMLElement>('[data-testid="tux-web-select"]') ?? []),
+  ].find(
     (e) => visible(e) && (recent.test(norm(e.innerText)) || recommended.test(norm(e.innerText))),
   );
 }
@@ -68,7 +75,10 @@ async function chooseSort(pattern: RegExp) {
   // Scrolling a floating menu item can dismiss its portal before the click reaches it.
   const item = option.closest<HTMLElement>('.tux-menu-item');
   (item?.querySelector<HTMLElement>('[class*="interaction-container"]') ?? option).click();
-  await until(() => pattern.test(norm(sortControl()?.innerText ?? '')), msg('error.sortNotUpdated'));
+  await until(
+    () => pattern.test(norm(sortControl()?.innerText ?? '')),
+    msg('error.sortNotUpdated'),
+  );
 }
 function activeMarker() {
   return section()?.querySelector<HTMLElement>(
@@ -91,8 +101,8 @@ function totalInView(root: HTMLElement): number | null {
   return null;
 }
 function allFiltersSelected(root: HTMLElement) {
-  const hasAll = [...root.querySelectorAll<HTMLElement>('[data-testid="tux-web-select"]')].some((el) =>
-    /^(?:all(?: reviews| ratings)?|全部|所有評論|所有评论)$/i.test(norm(el.innerText)),
+  const hasAll = [...root.querySelectorAll<HTMLElement>('[data-testid="tux-web-select"]')].some(
+    (el) => /^(?:all(?: reviews| ratings)?|全部|所有評論|所有评论)$/i.test(norm(el.innerText)),
   );
   if (!hasAll) return false;
   const total = totalInView(root);
@@ -110,7 +120,8 @@ function renderedPage(packet: ReviewPage): boolean {
   const root = section();
   if (!root || totalInView(root) !== packet.total) return false;
   const index = activeIndex();
-  if (index !== packet.index && !(index === null && packet.index === 1 && !packet.more)) return false;
+  if (index !== packet.index && !(index === null && packet.index === 1 && !packet.more))
+    return false;
   const cards = [...root.querySelectorAll<HTMLElement>('[aria-label^="Rating:"]')]
     .map((stars) => stars.parentElement)
     .filter((e): e is HTMLElement => !!e?.matches('.flex.flex-col.gap-12') && visible(e));
@@ -119,7 +130,10 @@ function renderedPage(packet: ReviewPage): boolean {
     const row = packet.reviews[i];
     const name = norm(card.firstElementChild?.textContent ?? '');
     if (row.name && !name.includes(norm(row.name))) return false;
-    if (row.rating !== null && !card.querySelector('[aria-label^="Rating: ' + row.rating + ' out of"]'))
+    if (
+      row.rating !== null &&
+      !card.querySelector('[aria-label^="Rating: ' + row.rating + ' out of"]')
+    )
       return false;
     // Use the day actually displayed by the shop, including at timezone boundaries.
     const day = [...card.children].map((e) => e.textContent?.trim() ?? '').find(isDate);
@@ -156,7 +170,9 @@ async function capture(
       () => {
         if (issue) throw new Problem(issue);
         if (tiktokId(location.href) !== product) throw fail('error.leftProduct');
-        return page && page.product === product && page.index === index && renderedPage(page) && page;
+        return (
+          page && page.product === product && page.index === index && renderedPage(page) && page
+        );
       },
       msg('error.pageNotVerified', { page: index }),
       14000,
@@ -213,7 +229,10 @@ async function savedPage(cmd: PageCommand, root: HTMLElement): Promise<ReviewPag
     const distance = Math.abs(index - cmd.index);
     const choices = [...(marker?.parentElement?.children ?? [])]
       .filter((el): el is HTMLElement => el instanceof HTMLElement && visible(el))
-      .map((el) => ({ el, page: /^\d+$/.test(el.innerText.trim()) ? Number(el.innerText.trim()) : 0 }))
+      .map((el) => ({
+        el,
+        page: /^\d+$/.test(el.innerText.trim()) ? Number(el.innerText.trim()) : 0,
+      }))
       .filter((c) => c.page > 0 && Math.abs(c.page - cmd.index) < distance)
       .sort((a, b) => Math.abs(a.page - cmd.index) - Math.abs(b.page - cmd.index));
     const direction = index < cmd.index ? 1 : -1;
@@ -228,8 +247,7 @@ async function savedPage(cmd: PageCommand, root: HTMLElement): Promise<ReviewPag
   throw fail('error.cannotLocatePage', { page: cmd.index });
 }
 async function read(cmd: PageCommand): Promise<ReviewPage> {
-  if (!cmd.product || tiktokId(location.href) !== cmd.product)
-    throw fail('error.returnToProduct');
+  if (!cmd.product || tiktokId(location.href) !== cmd.product) throw fail('error.returnToProduct');
   const root = await until(section, msg('error.noReviewsSection'), 12000);
   if (cmd.verify) return savedPage(cmd, root);
   if (cmd.index === 1) return firstPage(cmd.product, root);

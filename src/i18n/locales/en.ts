@@ -101,7 +101,8 @@ export const en: Catalog = {
     'Some photos cannot be read right now. Try again, or export those reviews as text only.',
   'note.noMatches': 'No reviews match.',
   'note.downloaded': (p) => 'Downloaded ' + p.file + '.',
-  'note.downloadIncomplete': 'The download did not finish. This batch is kept, so you can export again.',
+  'note.downloadIncomplete':
+    'The download did not finish. This batch is kept, so you can export again.',
   'note.exportFailed': (p) => 'The export did not finish. ' + p.cause,
   'note.report': (p) =>
     'The CSV has ' +
@@ -118,10 +119,12 @@ export const en: Catalog = {
   'error.detail': (p) => p.detail,
   'legacy.text': (p) => p.text,
   'error.noBackground': 'The extension is not responding. Reopen the side panel.',
-  'error.resumeOnOrigin': 'Finish signing in or verifying on the original product page, then continue.',
+  'error.resumeOnOrigin':
+    'Finish signing in or verifying on the original product page, then continue.',
   'error.noReader':
     'Could not reach the product page. Refresh it and make sure the product and its reviews are visible.',
-  'error.tabGone': 'The product page was closed, refreshed or left. Continue from the original product page.',
+  'error.tabGone':
+    'The product page was closed, refreshed or left. Continue from the original product page.',
   'error.noValidPage': 'No valid page of reviews was received.',
   'error.checkpointChanged': (p) =>
     'The reviews or the total on page ' + p.page + ' differ from what was saved.',
@@ -152,22 +155,30 @@ export const en: Catalog = {
   'error.incompleteData':
     'TikTok did not return complete review data. Check the page for a sign-in or verification prompt.',
   'error.reviewIdentity': 'A review ID or its product could not be confirmed.',
-  'error.imageField': 'The buyer photo data changed. Keep this task and check the extension version.',
+  'error.imageField':
+    'The buyer photo data changed. Keep this task and check the extension version.',
   'error.pageHttp': (p) => 'The page request failed with HTTP ' + p.status + '.',
   'error.challenge': 'Finish the verification on the product page, then continue.',
-  'error.noSort': 'The review sort menu was not found. Make sure you are signed in and can see the reviews.',
+  'error.noSort':
+    'The review sort menu was not found. Make sure you are signed in and can see the reviews.',
   'error.noSortOption': 'The sort option was not found.',
   'error.sortNotUpdated': 'The review sort has not updated yet.',
   'error.noSortControl': 'The review sort control was not found.',
   'error.unreadableReply': 'The reviews returned by the page could not be read.',
   'error.leftProduct': 'You left the product page.',
   'error.pageNotVerified': (p) =>
-    'Page ' + p.page + ' could not be confirmed against its response, page number and total. Check the product page, then continue.',
-  'error.totalChangedTo': (p) => 'The number of reviews changed from ' + p.from + ' to ' + p.to + '.',
+    'Page ' +
+    p.page +
+    ' could not be confirmed against its response, page number and total. Check the product page, then continue.',
+  'error.totalChangedTo': (p) =>
+    'The number of reviews changed from ' + p.from + ' to ' + p.to + '.',
   'error.cannotLocatePage': (p) =>
-    'Saved page ' + p.page + ' cannot be found right now. Make sure the page controls are visible, then continue.',
+    'Saved page ' +
+    p.page +
+    ' cannot be found right now. Make sure the page controls are visible, then continue.',
   'error.returnToProduct': "Return to this task's TikTok product page.",
-  'error.noReviewsSection': 'No reviews appear on this page. Sign in or finish the verification, then continue.',
+  'error.noReviewsSection':
+    'No reviews appear on this page. Sign in or finish the verification, then continue.',
   'error.sortOrPageChanged':
     'The sort order or page number changed on the product page. Continue to return to the saved position.',
   'error.noNextPage': 'The next page was not found, so the collection is incomplete.',
@@ -177,7 +188,8 @@ export const en: Catalog = {
   'media.hostNotAllowed': 'this photo is hosted outside the domains the extension can check.',
   'media.http': (p) => 'the photo request returned HTTP ' + p.status + '.',
   'media.unsupported': 'the file or response type is not a supported buyer photo.',
-  'media.undecodable': 'the photo could not be decoded. Try again or export this review as text only.',
+  'media.undecodable':
+    'the photo could not be decoded. Try again or export this review as text only.',
   'media.notJpeg': 'the conversion service did not return a JPEG.',
   'media.galleryMismatch': 'the re-encoded Judge.me gallery link does not return the same photo.',
 
@@ -196,7 +208,8 @@ export const en: Catalog = {
   'update.wait.checking': 'The update starts when the photo check finishes.',
   'update.wait.downloading': 'The update starts when the CSV download finishes.',
   'update.note.checkFailed': (p) => p.cause + ' It will check again later.',
-  'update.note.needsFolder': 'Authorize the install folder in settings and the update will continue.',
+  'update.note.needsFolder':
+    'Authorize the install folder in settings and the update will continue.',
   'update.note.downloading': (p) => 'Downloading and verifying version ' + p.version + '.',
   'update.note.verified': (p) => p.done + ' of ' + count(p.total, 'file') + ' verified.',
   'update.note.switching': 'New files verified. Switching versions.',

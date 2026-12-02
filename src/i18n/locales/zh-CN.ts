@@ -237,13 +237,11 @@ export const zhCN = {
     '请选择在 Chrome「加载已解压的扩展程序」时使用的文件夹。打开它就能看到 manifest.json。',
   'setup.choose': '选择安装文件夹',
   'setup.restore': '恢复写入权限',
-  'setup.bound': (p: { name: string }) =>
-    '已授权「' + p.name + '」。可以关闭此页并返回扩展侧栏。',
+  'setup.bound': (p: { name: string }) => '已授权「' + p.name + '」。可以关闭此页并返回扩展侧栏。',
   'setup.cancelled': '已取消选择。',
   'setup.needsWrite': '需要原安装目录的写入权限。',
   'setup.selected': (p: { name: string }) => '已选择「' + p.name + '」。写入权限有效。',
-  'setup.selectedNeedsWrite': (p: { name: string }) =>
-    '已选择「' + p.name + '」。请恢复写入权限。',
+  'setup.selectedNeedsWrite': (p: { name: string }) => '已选择「' + p.name + '」。请恢复写入权限。',
 } satisfies Record<string, Text>;
 
 export type Catalog = typeof zhCN;

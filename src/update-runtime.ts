@@ -166,8 +166,7 @@ export function wakeUpdate() {
 export async function guardTask<T>(action: () => Promise<T>) {
   return navigator.locks.request(taskLock, { mode: 'shared', ifAvailable: true }, async (lock) => {
     if (!lock) throw fail('update.error.updating');
-    if ((await updateState()).pending?.stage === 'switching')
-      throw fail('update.error.switching');
+    if ((await updateState()).pending?.stage === 'switching') throw fail('update.error.switching');
     return action();
   });
 }

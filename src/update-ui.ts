@@ -52,7 +52,11 @@ function render() {
   }
   now.hidden = !available || (!!stage && !['permission', 'failed'].includes(stage));
   now.textContent = t(
-    stage === 'permission' ? 'update.authorize' : stage === 'failed' ? 'update.retry' : 'update.now',
+    stage === 'permission'
+      ? 'update.authorize'
+      : stage === 'failed'
+        ? 'update.retry'
+        : 'update.now',
   );
 }
 async function refresh(action = 'view', version?: string) {

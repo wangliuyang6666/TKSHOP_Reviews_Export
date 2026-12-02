@@ -227,7 +227,12 @@ function csvLine(cells: string[]) {
     .map((cell) => (/[",\r\n]/.test(cell) ? '"' + cell.replaceAll('"', '""') + '"' : cell))
     .join(',');
 }
-export function serialize(format: ExportAdapter, rows: ExportRow[], source: Source, target?: Target) {
+export function serialize(
+  format: ExportAdapter,
+  rows: ExportRow[],
+  source: Source,
+  target?: Target,
+) {
   if (format.needsTarget && !target) throw fail('error.targetRequired');
   const headers = format.headers(rows);
   const lines = [csvLine(headers)];

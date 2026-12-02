@@ -21,15 +21,13 @@ export async function verifyDirectory(
   const manifest = JSON.parse(
     await (await (await folder.getFileHandle('manifest.json')).getFile()).text(),
   );
-  if (manifest.name !== 'TikTok Shop Reviews Exporter')
-    throw fail('update.error.wrongFolder');
+  if (manifest.name !== 'TikTok Shop Reviews Exporter') throw fail('update.error.wrongFolder');
   const token = crypto.randomUUID();
   const name = 'tkshop-directory-' + token + '.txt';
   const file = await folder.getFileHandle(name, { create: true });
   try {
     await writeBytes(file, new TextEncoder().encode(token));
-    if ((await readMarker(name)) !== token)
-      throw fail('update.error.notLoadedFolder');
+    if ((await readMarker(name)) !== token) throw fail('update.error.notLoadedFolder');
   } finally {
     await folder.removeEntry(name);
   }
@@ -51,8 +49,7 @@ export async function installFiles(
   const oldText = await (await rootFile.getFile()).text();
   const newText = textOf(files['manifest.json']);
   const oldVersion = JSON.parse(oldText).version;
-  if (oldVersion !== current && oldText !== newText)
-    throw fail('update.error.versionMoved');
+  if (oldVersion !== current && oldText !== newText) throw fail('update.error.versionMoved');
   const entries = Object.entries(files).filter(([name]) => name !== 'manifest.json');
   let done = 0;
   for (const [name, contents] of entries) {

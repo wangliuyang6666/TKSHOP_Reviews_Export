@@ -88,9 +88,10 @@ export function tiktokId(value: string): string | null {
 export function parseTarget(value: string): Target {
   try {
     const u = new URL(value.trim());
-    const match = /^\/store\/([a-z0-9][a-z0-9-]*)\/products\/([1-9]\d*)(?:\/variants\/\d+)?\/?$/i.exec(
-      u.pathname,
-    );
+    const match =
+      /^\/store\/([a-z0-9][a-z0-9-]*)\/products\/([1-9]\d*)(?:\/variants\/\d+)?\/?$/i.exec(
+        u.pathname,
+      );
     if (u.origin === 'https://admin.shopify.com' && !u.username && !u.password && match) {
       return { shop: match[1], id: match[2] };
     }

@@ -41,7 +41,10 @@ test('the manifest stays loadable when the updater swaps only versions/<v>/ and 
   assert.equal(manifest.name, 'TikTok Shop Reviews Exporter');
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.minimum_chrome_version, '120');
-  assert.deepEqual(Object.keys(files).filter((name) => name !== 'manifest.json' && !name.startsWith(prefix)), []);
+  assert.deepEqual(
+    Object.keys(files).filter((name) => name !== 'manifest.json' && !name.startsWith(prefix)),
+    [],
+  );
   // Every file the manifest names must live in the versioned directory and be in the archive.
   const referenced = [];
   JSON.stringify(manifest, (_key, value) => {

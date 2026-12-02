@@ -202,8 +202,7 @@ function render() {
   el('invalid-details').hidden =
     j.options.format !== 'okendo' || !j.counts.invalid || j.phase !== 'ready';
   let note = j.notice ? noticeText(locale, j.notice) : '';
-  if (j.phase === 'paused' && currentSource?.id !== j.source.id)
-  {
+  if (j.phase === 'paused' && currentSource?.id !== j.source.id) {
     const hint = t('note.openProduct', { id: j.source.id });
     note = note ? t('sentence.pair', { first: note, second: hint }) : hint;
   }

@@ -48,7 +48,11 @@ test('every locale has the same keys, value kinds and parameters', () => {
     for (const key of keys) {
       const reference = parametersOf((catalogs['zh-CN'] as Record<string, unknown>)[key]);
       const actual = parametersOf(catalog[key]);
-      assert.equal(typeof catalog[key], typeof (catalogs['zh-CN'] as Record<string, unknown>)[key], key);
+      assert.equal(
+        typeof catalog[key],
+        typeof (catalogs['zh-CN'] as Record<string, unknown>)[key],
+        key,
+      );
       assert.deepEqual([...actual.used].sort(), [...reference.used].sort(), locale + ' ' + key);
       assert.ok(actual.output.length > 0, locale + ' ' + key + ' renders nothing');
       assert.doesNotMatch(actual.output, /undefined|NaN|\[object/, locale + ' ' + key);
@@ -73,7 +77,11 @@ test('English text has no Chinese and Chinese wording stays in its catalog', () 
   for (const [path, text] of texts) {
     if (path.endsWith('zh-CN.ts')) continue;
     const lines = text.split('\n').filter((line) => cjk.test(line));
-    assert.equal(lines.length, allowed.get(path) ?? 0, path + ' has untranslated text:\n' + lines.join('\n'));
+    assert.equal(
+      lines.length,
+      allowed.get(path) ?? 0,
+      path + ' has untranslated text:\n' + lines.join('\n'),
+    );
   }
 });
 
@@ -128,7 +136,13 @@ test('messages render nested causes, survive transport and never trust unknown k
   assert.equal(render('en', toMsg('plain')), 'plain');
   assert.equal(render('en', { key: 'constructor' as never }), 'Something went wrong.');
   assert.equal(render('en', { key: 'no.such.key' as never }), 'Something went wrong.');
-  for (const forged of [null, 'text', { key: 1 }, { key: 'a', params: [1] }, { key: 'a', params: { x: {} } }])
+  for (const forged of [
+    null,
+    'text',
+    { key: 1 },
+    { key: 'a', params: [1] },
+    { key: 'a', params: { x: {} } },
+  ])
     assert.equal(isMsg(forged), false);
 });
 
@@ -149,7 +163,10 @@ test('stored codes become readable reports in both languages', () => {
   );
   assert.equal(skipReason('zh-CN', 'missing:name+rating'), '缺少有效的昵称、评分');
   assert.equal(skipReason('en', 'missing:name+date'), 'without a valid name, date');
-  assert.equal(skipSummary('zh-CN', { noBody: 45, bodyTooLong: 1 }), '缺少正文 45 条、正文超过 5,000 字符 1 条');
+  assert.equal(
+    skipSummary('zh-CN', { noBody: 45, bodyTooLong: 1 }),
+    '缺少正文 45 条、正文超过 5,000 字符 1 条',
+  );
   // Releases up to 0.3.0 stored the wording itself. It is shown unchanged.
   assert.equal(skipReason('en', '缺少正文'), '缺少正文');
 });

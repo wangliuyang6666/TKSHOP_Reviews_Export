@@ -13,7 +13,10 @@
         <h1 data-i18n="app.title"></h1>
       </header>
       <section class="update-box" data-i18n-aria-label="update.sectionLabel">
-        <div class="section-head"><strong id="update-version"></strong><button class="quiet" id="update-settings" type="button"></button></div>
+        <div class="section-head">
+          <strong id="update-version"></strong
+          ><button class="quiet" id="update-settings" type="button"></button>
+        </div>
         <p id="update-note" class="hint" role="status"></p>
         <button id="update-now" class="primary" type="button" hidden></button>
         <select id="language" data-i18n-aria-label="language.label">
@@ -26,7 +29,8 @@
       <section aria-labelledby="source-label">
         <h2 id="source-label" data-i18n="source.heading"></h2>
         <div class="source-box">
-          <strong id="source-title" data-i18n="source.reading"></strong><small id="source-id"></small>
+          <strong id="source-title" data-i18n="source.reading"></strong
+          ><small id="source-id"></small>
         </div>
       </section>
       <form id="start-form">
@@ -62,12 +66,22 @@
                 aria-describedby="target-info"
               />
               <p id="target-info" class="hint"></p>
-              <a id="moderation-settings" target="_blank" rel="noopener noreferrer" hidden data-i18n="export.moderation"></a>
+              <a
+                id="moderation-settings"
+                target="_blank"
+                rel="noopener noreferrer"
+                hidden
+                data-i18n="export.moderation"
+              ></a>
             </div>
             <fieldset class="stars">
               <legend data-i18n="export.stars"></legend>
               <div id="ratings">
-                <label><input type="checkbox" id="all-stars" checked /><span data-i18n="export.anyStar"></span></label>
+                <label
+                  ><input type="checkbox" id="all-stars" checked /><span
+                    data-i18n="export.anyStar"
+                  ></span
+                ></label>
                 <label><input type="checkbox" name="rating" value="1" /><span></span></label>
                 <label><input type="checkbox" name="rating" value="2" /><span></span></label>
                 <label><input type="checkbox" name="rating" value="3" /><span></span></label>
@@ -76,8 +90,10 @@
               </div>
             </fieldset>
             <label class="photo-choice"
-              ><input type="checkbox" id="photos-only" name="photosOnly" /><span data-i18n="export.photosOnly"></span></label
-            >
+              ><input type="checkbox" id="photos-only" name="photosOnly" /><span
+                data-i18n="export.photosOnly"
+              ></span
+            ></label>
           </fieldset>
           <div id="preview" class="preview" role="status">
             <strong id="matches"></strong>

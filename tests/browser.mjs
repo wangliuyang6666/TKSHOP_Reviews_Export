@@ -131,9 +131,14 @@ async function openPanel() {
 }
 async function useLanguage(choice, expected = choice) {
   await panel.select('#language', choice);
-  await panel.waitForFunction((lang) => document.documentElement.lang === lang, { polling: 100 }, expected);
+  await panel.waitForFunction(
+    (lang) => document.documentElement.lang === lang,
+    { polling: 100 },
+    expected,
+  );
 }
-const note = (id = 'task-note') => panel.$eval('#' + id, (el) => ({ key: el.dataset.msg, text: el.textContent }));
+const note = (id = 'task-note') =>
+  panel.$eval('#' + id, (el) => ({ key: el.dataset.msg, text: el.textContent }));
 const textOf = (selector) => panel.$eval(selector, (el) => el.textContent);
 async function press(id) {
   await panel.waitForFunction(
@@ -245,7 +250,9 @@ async function finishAtCheckpoint(returnToFirst) {
 // Every supported language renders the same finished batch from its own catalog, without a reload.
 async function everyLanguage() {
   const worker = await (
-    await browser.waitForTarget((t) => t.type() === 'service_worker' && t.url().endsWith('/worker.js'))
+    await browser.waitForTarget(
+      (t) => t.type() === 'service_worker' && t.url().endsWith('/worker.js'),
+    )
   ).worker();
   // The worker never renders text, but the API the pages rely on must exist there too.
   const ui = await worker.evaluate(() => chrome.i18n.getUILanguage());
@@ -271,7 +278,11 @@ async function everyLanguage() {
       progress: say('progress.collected', { count: 92, total: 92 }),
       pages: say('progress.pages', { page: 19 }),
       submit: say('export.submit', { format: say('format.generic.label') }),
-      formats: [say('format.generic.label'), say('format.okendo.label'), say('format.judgeme.label')],
+      formats: [
+        say('format.generic.label'),
+        say('format.okendo.label'),
+        say('format.judgeme.label'),
+      ],
       empty: [],
     });
   }
@@ -350,7 +361,10 @@ try {
     'https://admin.shopify.com/store/fixture/apps/judgeme/settings',
   );
   await setTarget('https://example.com/');
-  assert.equal(await panel.$eval('#moderation-settings', (el) => el.hidden && !el.hasAttribute('href')), true);
+  assert.equal(
+    await panel.$eval('#moderation-settings', (el) => el.hidden && !el.hasAttribute('href')),
+    true,
+  );
   await setTarget(target);
   const judge = await download();
   assert.equal(judge.length, 47);
@@ -372,7 +386,10 @@ try {
   assert.equal((await download()).length, 2);
   failImage = true;
   assert.equal((await download()).length, 1);
-  assert.ok((await note()).text.includes(skipSummary(LOCALE, { noUsableImage: 1 })), (await note()).text);
+  assert.ok(
+    (await note()).text.includes(skipSummary(LOCALE, { noUsableImage: 1 })),
+    (await note()).text,
+  );
   await chooseFormat('okendo');
   assert.equal((await download()).length, 1);
   await chooseFormat('generic');

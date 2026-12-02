@@ -20,12 +20,7 @@
     "service_worker": "worker.js",
     "type": "module"
   },
-  "permissions": [
-    "sidePanel",
-    "downloads",
-    "offscreen",
-    "alarms"
-  ],
+  "permissions": ["sidePanel", "downloads", "offscreen", "alarms"],
   "host_permissions": [
     "https://github.com/*",
     "https://release-assets.githubusercontent.com/*",
@@ -42,22 +37,14 @@
   ],
   "content_scripts": [
     {
-      "matches": [
-        "https://shop.tiktok.com/*"
-      ],
-      "js": [
-        "capture.js"
-      ],
+      "matches": ["https://shop.tiktok.com/*"],
+      "js": ["capture.js"],
       "run_at": "document_start",
       "world": "MAIN"
     },
     {
-      "matches": [
-        "https://shop.tiktok.com/*"
-      ],
-      "js": [
-        "page.js"
-      ],
+      "matches": ["https://shop.tiktok.com/*"],
+      "js": ["page.js"],
       "run_at": "document_start",
       "world": "ISOLATED"
     }

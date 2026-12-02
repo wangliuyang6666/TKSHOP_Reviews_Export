@@ -199,9 +199,10 @@ test('Judge.me verifies gallery URL escaping and preserves signed originals', as
     new Response(new Uint8Array([82, 73, 70, 70, 0, 0, 0, 0, 87, 69, 66, 80, pixel]), {
       headers: { 'content-type': 'image/webp' },
     });
-  const jpeg = () => new Response(new Uint8Array([255, 216, 255, 217]), {
-    headers: { 'content-type': 'image/jpeg' },
-  });
+  const jpeg = () =>
+    new Response(new Uint8Array([255, 216, 255, 217]), {
+      headers: { 'content-type': 'image/jpeg' },
+    });
   let changed = false;
   const fetcher: typeof fetch = async (input) => {
     const url = String(input);
@@ -226,9 +227,16 @@ test('Judge.me verifies gallery URL escaping and preserves signed originals', as
   const broken = await write([review], options, fetcher);
   assert.equal(broken.report.count, 0);
   assert.equal(broken.report.skipped.noUsableImage, 1);
-  const retry = await prepareExport([review], source, target, defaultOptions('judgeme'), new Set(), {
-    fetcher,
-  });
+  const retry = await prepareExport(
+    [review],
+    source,
+    target,
+    defaultOptions('judgeme'),
+    new Set(),
+    {
+      fetcher,
+    },
+  );
   assert.ok('issues' in retry);
   assert.equal(retry.issues[0].cause?.key, 'media.galleryMismatch');
   const okendo = await write([review], defaultOptions('okendo'), fetcher);

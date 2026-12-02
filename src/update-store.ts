@@ -83,8 +83,7 @@ export async function changeState(edit: (state: UpdateState) => void) {
   });
 }
 export function confirmUpdate(state: UpdateState, version: string) {
-  if (state.pending && state.pending.version !== version)
-    throw fail('update.error.otherPending');
+  if (state.pending && state.pending.version !== version) throw fail('update.error.otherPending');
   if (!state.pending || ['failed', 'permission'].includes(state.pending.stage))
     state.pending = { version, stage: 'queued', notice: msg('update.note.confirmed') };
 }
