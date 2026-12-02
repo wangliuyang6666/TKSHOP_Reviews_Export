@@ -11,3 +11,9 @@ exports/
 *.network-request
 *.network-response
 *.har
+*.pem
+*.key
+*.p8
+*.crx
+/*.zip
+.claude/settings.local.json

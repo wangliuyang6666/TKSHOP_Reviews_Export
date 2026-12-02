@@ -1,0 +1,57 @@
+name: 问题反馈 / Bug report
+description: 采集、导出或更新没有按预期工作
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请不要粘贴真实的买家评论、导出的 CSV 或店铺链接。需要举例时请打码或改写。
+        Please do not paste real buyer reviews, exported CSV files or store links.
+  - type: input
+    id: version
+    attributes:
+      label: 扩展版本 / Extension version
+      description: 侧栏底部显示的版本号
+      placeholder: 0.4.0
+    validations:
+      required: true
+  - type: input
+    id: chrome
+    attributes:
+      label: Chrome 版本与操作系统 / Chrome version and OS
+      placeholder: Chrome 152, Windows 11
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 出问题的环节 / Where it happens
+      options:
+        - 安装或加载 / Install
+        - 采集评论 / Collecting
+        - 筛选或导出 CSV / Export
+        - 导入到 Okendo 或 Judge.me / Import
+        - 一键更新 / Update
+        - 其他 / Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      placeholder: |
+        1. 打开商品页……
+        2. 点击「开始采集」……
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果 / What happened
+      description: 请抄下侧栏显示的提示原文
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果 / What you expected
