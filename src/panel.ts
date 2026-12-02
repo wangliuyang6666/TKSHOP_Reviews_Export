@@ -1,7 +1,18 @@
-import './update-ui.ts';
-import { parseTarget, problem, type Job, type Source } from './core.ts';
-
-import { formats, skipSummary, type ExportFormat, type ExportReport } from './formats.ts';
+import { initUpdateUi } from './update-ui.ts';
+import { parseTarget, type Job, type Source } from './core.ts';
+import { formats, type ExportFormat, type ExportReport } from './formats.ts';
+import { isMsg, msg, Problem, toMsg, type MessageKey, type Msg } from './message.ts';
+import type { LanguagePreference } from './i18n/index.ts';
+import { fieldList, noticeText, skipSummary } from './i18n/describe.ts';
+import {
+  currentLocale,
+  initPageLocale,
+  languagePreference,
+  onLocaleChange,
+  setLanguage,
+  show,
+  t,
+} from './i18n/dom.ts';
 
 function el<T extends HTMLElement = HTMLElement>(id: string) {
   return document.getElementById(id) as T;
@@ -11,8 +22,9 @@ const moderationSettings = el<HTMLAnchorElement>('moderation-settings');
 const formatSelect = el<HTMLSelectElement>('format');
 const photosOnly = el<HTMLInputElement>('photos-only');
 const allStars = el<HTMLInputElement>('all-stars');
+const language = el<HTMLSelectElement>('language');
 const starInputs = [...document.querySelectorAll<HTMLInputElement>('input[name="rating"]')];
-for (const [id, format] of Object.entries(formats)) formatSelect.add(new Option(format.label, id));
+for (const id of Object.keys(formats)) formatSelect.add(new Option('', id));
 let preview: Omit<ExportReport, 'photos'> | undefined;
 let confirmedBatch: string | undefined;
 let job: Job | null = null,
@@ -20,14 +32,44 @@ let job: Job | null = null,
   tabId = -1,
   busy = false,
   issueSignature = '',
+  failure: Msg | null = null,
+  media: { key: string; done: number; total: number } | null = null,
+  invalidEntries: { id: string; name: string; fields: string[] }[] = [],
   sequence = 0;
-function message(id: string, value: string) {
+function message(id: string, value: string, key?: MessageKey, tone?: string) {
   const node = el(id);
   node.textContent = value;
   node.hidden = !value;
+  // Tests and styles read these instead of matching the wording.
+  if (value && key) node.dataset.msg = key;
+  else delete node.dataset.msg;
+  if (value && tone) node.dataset.tone = tone;
+  else delete node.dataset.tone;
 }
 function text(id: string, value: string | number) {
   el(id).textContent = String(value);
+}
+function fault(e: unknown | null) {
+  failure = e === null ? null : toMsg(e);
+  message('error', failure ? show(failure) : '', failure?.key);
+}
+const phaseKeys = {
+  collecting: 'phase.collecting',
+  paused: 'phase.paused',
+  ready: 'phase.ready',
+  downloading: 'phase.downloading',
+} as const satisfies Partial<Record<Job['phase'], MessageKey>>;
+function phaseName(j: Job) {
+  if (j.phase !== 'checking') return t(phaseKeys[j.phase]);
+  return t(formats[j.options.format].media ? 'phase.checkingMedia' : 'phase.checkingCsv');
+}
+// Text that does not depend on the task but needs parameters or comes from a registry.
+function labelControls() {
+  for (const option of formatSelect.options)
+    option.text = t(formats[option.value as ExportFormat].label);
+  for (const input of starInputs)
+    input.nextElementSibling!.textContent = t('export.star', { stars: Number(input.value) });
+  language.value = languagePreference();
 }
 function validate() {
   if (!job) return;
@@ -41,26 +83,21 @@ function validate() {
   if (format.needsTarget) {
     try {
       const mapped = parseTarget(target.value);
-      text('target-info', mapped.shop + ' · 商品 ID ' + mapped.id);
+      text('target-info', t('target.mapped', mapped));
       if (format.settingsUrl) {
         moderationSettings.href = format.settingsUrl(mapped);
         moderationSettings.hidden = false;
       }
     } catch {
       validTarget = false;
-      text(
-        'target-info',
-        target.value.trim()
-          ? '需要 admin.shopify.com 的单个商品后台链接。'
-          : '打开 Shopify 后台的对应商品，复制地址栏链接。',
-      );
+      text('target-info', t(target.value.trim() ? 'target.invalid' : 'target.empty'));
     }
   }
   el<HTMLButtonElement>('export').disabled =
     busy || job.phase !== 'ready' || job.count !== job.total || !preview?.count || !validTarget;
 }
 function renderIssues(j: Job) {
-  const sig = JSON.stringify([j.id, j.phase, j.issues, j.omit]);
+  const sig = JSON.stringify([j.id, j.phase, j.issues, j.omit, currentLocale()]);
   if (sig === issueSignature) return;
   issueSignature = sig;
   el('issues-box').hidden = !j.issues.length;
@@ -71,90 +108,113 @@ function renderIssues(j: Job) {
       heading = document.createElement('strong'),
       detail = document.createElement('p');
     row.className = 'issue';
-    heading.textContent = issue.name + ' · ' + issue.date;
-    detail.textContent = '图片 ' + issue.images.join('、') + ' · ' + issue.reason;
+    heading.textContent = t('issue.heading', { name: issue.name, date: issue.date });
+    detail.textContent = t('issue.detail', {
+      images: issue.images.join(t('list.separator')),
+      reason: issue.cause ? show(issue.cause) : issue.reason,
+    });
     const label = document.createElement('label'),
       input = document.createElement('input');
     input.type = 'checkbox';
     input.checked = j.omit.includes(issue.id);
     input.disabled = j.phase !== 'ready';
     input.onchange = () => void act('omit', { review: issue.id });
-    label.append(input, '该条仅导正文');
+    label.append(input, t('issue.textOnly'));
     row.append(heading, detail, label);
     list.append(row);
   }
 }
+function renderInvalid() {
+  el('invalid-list').replaceChildren(
+    ...invalidEntries.map((row) => {
+      const item = document.createElement('li');
+      item.textContent = t('invalid.item', {
+        name: row.name || t('invalid.noName'),
+        id: row.id,
+        fields: fieldList(currentLocale(), row.fields),
+      });
+      return item;
+    }),
+  );
+}
+function forgetInvalid() {
+  invalidEntries = [];
+  el<HTMLDetailsElement>('invalid-details').open = false;
+  renderInvalid();
+}
 function render() {
+  const locale = currentLocale();
   const source = job?.source ?? currentSource;
-  text('source-title', source?.title ?? '请打开 TikTok Shop 美国站商品页');
-  text('source-id', source ? '商品 ID ' + source.id : '');
+  text('source-title', source?.title ?? t('source.none'));
+  text('source-id', source ? t('source.id', { id: source.id }) : '');
   const replacing = !!job && !!currentSource && currentSource.id !== job.source.id;
   el('start-form').hidden = !!job && !replacing;
   el<HTMLButtonElement>('start').disabled = !currentSource || busy;
-  text('start', replacing ? '开始采集当前商品并替换本批' : '开始采集');
-  message(
-    'replace-info',
-    replacing ? '当前标签页商品：' + currentSource!.title + ' · ' + currentSource!.id : '',
-  );
+  text('start', t(replacing ? 'start.replace' : 'start.button'));
+  message('replace-info', replacing ? t('start.replaceInfo', currentSource!) : '');
   el('task').hidden = !job;
   if (!job) {
     issueSignature = '';
-    el<HTMLDetailsElement>('invalid-details').open = false;
-    el('invalid-list').replaceChildren();
+    forgetInvalid();
     return;
   }
   const j = job;
   const format = formats[j.options.format];
   formatSelect.value = j.options.format;
-  message('format-note', format.importNote ?? '');
+  message('format-note', format.importNote ? t(format.importNote) : '');
   allStars.checked = !j.options.ratings.length;
   for (const input of starInputs) input.checked = j.options.ratings.includes(Number(input.value));
   photosOnly.checked = j.options.photosOnly;
-  const names = {
-    collecting: '正在采集',
-    paused: '采集已暂停',
-    ready: '采集完成',
-    checking: format.media ? '正在检查图片' : '正在生成 CSV',
-    downloading: '正在下载',
-  };
-  text('phase', names[j.phase]);
-  text('page-no', j.page ? '已核对 ' + j.page + ' 页' : '等待第一页');
+  const phase = el('phase');
+  phase.textContent = phaseName(j);
+  phase.dataset.phase = j.phase;
+  text('page-no', j.page ? t('progress.pages', { page: j.page }) : t('progress.firstPage'));
   const meter = el<HTMLProgressElement>('meter');
   if (j.total === null) meter.removeAttribute('value');
   else {
     meter.max = Math.max(1, j.total);
     meter.value = j.total === 0 ? 1 : j.count;
   }
+  const checked = j.phase === 'checking' && media?.key === j.id + ':' + j.revision ? media : null;
   text(
     'progress-label',
-    j.total === null ? '等待商品页返回完整评论。' : '已采集 ' + j.count + ' / ' + j.total + ' 条',
+    checked
+      ? t('progress.media', checked)
+      : j.total === null
+        ? t('progress.waiting')
+        : t('progress.collected', { count: j.count, total: j.total }),
   );
-  message('source-photos', j.page ? '共采集 ' + j.counts.photos + ' 张买家图片' : '');
+  message('source-photos', j.page ? t('progress.photos', { photos: j.counts.photos }) : '');
   const complete = ['ready', 'checking', 'downloading'].includes(j.phase);
   el('export-form').hidden = !complete;
   el<HTMLFieldSetElement>('settings').disabled = busy || j.phase !== 'ready';
   el('preview').hidden = !preview;
   if (preview) {
-    text(
-      'matches',
-      '预计导出 ' + preview.count + ' 条评论' + (preview.count ? '' : '，请调整筛选条件或格式'),
-    );
-    const details = skipSummary(preview.skipped);
+    text('matches', t('preview.count', { count: preview.count }));
     message(
       'skipped',
-      [preview.filtered ? '筛选排除 ' + preview.filtered + ' 条' : '', details]
-        .filter(Boolean)
-        .join('。'),
+      t('preview.details', {
+        filtered: preview.filtered ? t('preview.filtered', { count: preview.filtered }) : '',
+        skipped: skipSummary(locale, preview.skipped),
+      }),
     );
   }
   el('invalid-details').hidden =
     j.options.format !== 'okendo' || !j.counts.invalid || j.phase !== 'ready';
-  let note = j.note;
+  let note = j.notice ? noticeText(locale, j.notice) : '';
   if (j.phase === 'paused' && currentSource?.id !== j.source.id)
-    note += ' 请打开商品 ID ' + j.source.id + ' 的详情页。';
-  el('task-note').classList.toggle('success', note.startsWith('已下载'));
-  message('task-note', note);
-  message('restart-note', j.restartReason ? '从第一页重新核对的原因：' + j.restartReason : '');
+  {
+    const hint = t('note.openProduct', { id: j.source.id });
+    note = note ? t('sentence.pair', { first: note, second: hint }) : hint;
+  }
+  const tone = j.notice?.tone ?? 'info';
+  message('task-note', note, j.notice?.text.key, tone);
+  el('task-note').classList.toggle('success', tone === 'success');
+  message(
+    'restart-note',
+    j.restart ? t('note.restartReason', { reason: show(j.restart) }) : '',
+    j.restart?.key,
+  );
   el('resume').hidden = j.phase !== 'paused';
   el<HTMLButtonElement>('resume').disabled = busy || currentSource?.id !== j.source.id;
   el('pause').hidden = j.phase !== 'collecting';
@@ -162,12 +222,12 @@ function render() {
   text(
     'export',
     j.phase === 'checking'
-      ? names.checking + '…'
+      ? t('export.working', { phase: phaseName(j) })
       : j.phase === 'downloading'
-        ? '等待下载完成…'
+        ? t('export.waitingDownload')
         : j.issues.length
-          ? '重新检查并导出'
-          : '导出' + (j.options.format === 'generic' ? '' : ' ') + format.label,
+          ? t('export.recheck')
+          : t('export.submit', { format: t(format.label) }),
   );
   validate();
   renderIssues(j);
@@ -181,7 +241,8 @@ async function send(action: string, fields: object = {}) {
     revision: job?.revision,
     ...fields,
   });
-  if (!result?.ok) throw new Error(result?.error ?? '扩展后台没有响应，请重新打开侧栏。');
+  if (!result?.ok)
+    throw new Problem(isMsg(result?.error) ? result.error : msg('error.noBackground'));
   return result;
 }
 async function refresh() {
@@ -197,27 +258,26 @@ async function refresh() {
       target.value = mapping
         ? 'https://admin.shopify.com/store/' + mapping.shop + '/products/' + mapping.id
         : '';
-      el<HTMLDetailsElement>('invalid-details').open = false;
-      el('invalid-list').replaceChildren();
-      message('error', '');
+      forgetInvalid();
+      fault(null);
     }
     job = state.job;
     currentSource = state.source;
     preview = state.preview;
     render();
   } catch (e) {
-    if (version === sequence) message('error', problem(e));
+    if (version === sequence) fault(e);
   }
 }
 async function act(action: string, fields: object = {}) {
   if (busy) return;
   busy = true;
-  message('error', '');
+  fault(null);
   render();
   try {
     await send(action, fields);
   } catch (e) {
-    message('error', problem(e));
+    fault(e);
   } finally {
     busy = false;
     await refresh();
@@ -230,15 +290,10 @@ el<HTMLDetailsElement>('invalid-details').ontoggle = async (e) => {
   try {
     const { entries } = await send('invalid');
     if (job?.id !== id) return;
-    const items = entries.map((row: { id: string; name: string; fields: string[] }) => {
-      const item = document.createElement('li');
-      item.textContent =
-        (row.name || '未显示昵称') + ' · ' + row.id + ' · ' + row.fields.join('、');
-      return item;
-    });
-    el('invalid-list').replaceChildren(...items);
+    invalidEntries = entries;
+    renderInvalid();
   } catch (error) {
-    message('error', problem(error));
+    fault(error);
   }
 };
 el('start-form').onsubmit = (event) => {
@@ -277,11 +332,18 @@ confirm.querySelector('form')!.onsubmit = (event) => {
   confirm.close(choice);
   if (choice === 'discard' && confirmedBatch === job?.id) void act('discard');
 };
-chrome.runtime.onMessage.addListener((msg) => {
-  if (msg.channel !== 'tk-ui-event') return;
-  if (msg.event === 'media') {
-    if (job?.phase === 'checking' && msg.key === job.id + ':' + job.revision)
-      text('progress-label', '已检查 ' + msg.done + ' / ' + msg.total + ' 个图片地址');
+language.onchange = () => void setLanguage(language.value as LanguagePreference).catch(fault);
+function relabel() {
+  labelControls();
+  message('error', failure ? show(failure) : '', failure?.key);
+  renderInvalid();
+  render();
+}
+chrome.runtime.onMessage.addListener((event) => {
+  if (event.channel !== 'tk-ui-event') return;
+  if (event.event === 'media') {
+    media = { key: event.key, done: event.done, total: event.total };
+    if (job) render();
     return;
   }
   void refresh();
@@ -290,4 +352,9 @@ chrome.tabs.onActivated.addListener(() => void refresh());
 chrome.tabs.onUpdated.addListener((id, change) => {
   if (id === tabId && (change.url || change.status === 'complete')) void refresh();
 });
-void refresh();
+void initPageLocale().then(() => {
+  labelControls();
+  onLocaleChange(relabel);
+  initUpdateUi();
+  void refresh();
+});

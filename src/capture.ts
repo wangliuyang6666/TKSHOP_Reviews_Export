@@ -1,5 +1,6 @@
 import { ARM, REPLY, route, matchesRequest, parseReviewPage, type Arm } from './source.ts';
-import { problem, tiktokId } from './core.ts';
+import { tiktokId } from './core.ts';
+import { fail, toMsg } from './message.ts';
 
 // Observe only review responses produced by a user-visible page action during an active read.
 let arm: Arm | null = null;
@@ -50,11 +51,11 @@ window.fetch = function (this: Window, input: RequestInfo | URL, init?: RequestI
         if (arm?.token !== target.token) return;
         const copy = value.clone();
         if (!matchesRequest(await request, target)) return;
-        if (!copy.ok) throw new Error('网页读取失败，HTTP ' + copy.status + '。');
+        if (!copy.ok) throw fail('error.pageHttp', { status: copy.status });
         emit(target, { page: parseReviewPage(await copy.json(), target.product, target.page) });
       })
       .catch((e) => {
-        emit(target, { error: problem(e) });
+        emit(target, { error: toMsg(e) });
       });
   }
   return response;

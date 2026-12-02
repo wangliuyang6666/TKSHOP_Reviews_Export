@@ -1,4 +1,5 @@
 import { digest, textOf } from './update-package.ts';
+import { fail } from './message.ts';
 
 export async function writeBytes(handle: FileSystemFileHandle, bytes: Uint8Array) {
   const stream = await handle.createWritable();
@@ -21,14 +22,14 @@ export async function verifyDirectory(
     await (await (await folder.getFileHandle('manifest.json')).getFile()).text(),
   );
   if (manifest.name !== 'TikTok Shop Reviews Exporter')
-    throw new Error('请选择此扩展原来加载的文件夹。');
+    throw fail('update.error.wrongFolder');
   const token = crypto.randomUUID();
   const name = 'tkshop-directory-' + token + '.txt';
   const file = await folder.getFileHandle(name, { create: true });
   try {
     await writeBytes(file, new TextEncoder().encode(token));
     if ((await readMarker(name)) !== token)
-      throw new Error('所选文件夹不是 Chrome 当前加载的目录，请选择原安装文件夹。');
+      throw fail('update.error.notLoadedFolder');
   } finally {
     await folder.removeEntry(name);
   }
@@ -51,7 +52,7 @@ export async function installFiles(
   const newText = textOf(files['manifest.json']);
   const oldVersion = JSON.parse(oldText).version;
   if (oldVersion !== current && oldText !== newText)
-    throw new Error('目录中的版本已改变，请重新加载并核对安装目录。');
+    throw fail('update.error.versionMoved');
   const entries = Object.entries(files).filter(([name]) => name !== 'manifest.json');
   let done = 0;
   for (const [name, contents] of entries) {
@@ -64,16 +65,16 @@ export async function installFiles(
     if ((await digest(await fileBytes(file))) !== expected) {
       await writeBytes(file, contents);
       if ((await digest(await fileBytes(file))) !== expected)
-        throw new Error('文件写后校验失败，请重试更新。');
+        throw fail('update.error.verifyWrite');
     }
     await progress(++done, entries.length);
   }
   if (oldText !== newText) {
     if ((await (await rootFile.getFile()).text()) !== oldText)
-      throw new Error('安装目录已被其他操作修改。');
+      throw fail('update.error.folderModified');
     await beforeSwitch(oldText);
     await writeBytes(rootFile, files['manifest.json']);
   }
   if ((await (await rootFile.getFile()).text()) !== newText)
-    throw new Error('扩展清单写入失败，请重试更新。');
+    throw fail('update.error.manifestWrite');
 }

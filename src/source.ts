@@ -1,4 +1,5 @@
 import { isDate, type Review, type ReviewPage } from './core.ts';
+import { fail } from './message.ts';
 
 export const ARM = 'tkshop-export:arm';
 export const REPLY = 'tkshop-export:page';
@@ -34,15 +35,15 @@ export function parseReviewPage(payload: unknown, product: string, index: number
     !/^\d+$/.test(String(data.total_reviews ?? '')) ||
     !Number.isSafeInteger(Number(data.total_reviews))
   ) {
-    throw new Error('TikTok 没有返回完整的评论数据，请检查页面上的登录或验证提示。');
+    throw fail('error.incompleteData');
   }
   const reviews: Review[] = data.product_reviews.map((v: unknown) => {
     const r = object(v);
     if (!/^\d+$/.test(string(r.review_id)) || r.product_id !== product)
-      throw new Error('评论标识或所属商品无法核对。');
+      throw fail('error.reviewIdentity');
     const images = r.review_images ?? [];
     if (!Array.isArray(images) || images.some((i) => typeof i !== 'string'))
-      throw new Error('买家图片字段发生变化，请保留任务并检查扩展版本。');
+      throw fail('error.imageField');
     const country = string(r.review_country).trim().toUpperCase();
     return {
       id: string(r.review_id),

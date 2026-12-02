@@ -6,6 +6,7 @@ import {
   reviewClass,
   tiktokId,
   type Job,
+  type Notice,
   type ReviewPage,
   type Source,
 } from './core.ts';
@@ -13,11 +14,10 @@ import { prepareExport } from './export.ts';
 import {
   formats,
   selectReviews,
-  skipSummary,
   validateOptions,
   type ExportOptions,
-  type ExportReport,
 } from './formats.ts';
+import { fail, isMsg, msg, Problem, toMsg, type Msg, type Tone } from './message.ts';
 import {
   allReviews,
   assertCurrent,
@@ -37,6 +37,7 @@ const watch = 'tk-active-task';
 const watchName = (job: Job) => watch + ':' + operationKey(job);
 const checking = new Map<string, AbortController>();
 const running = new Set<string>();
+const notice = (tone: Tone, text: Msg): Notice => ({ tone, text });
 function tell(event = 'update', data: object = {}) {
   void chrome.runtime.sendMessage({ channel: 'tk-ui-event', event, ...data }).catch(() => {});
 }
@@ -66,7 +67,7 @@ async function phase(expected: Job, patch: Partial<Job>) {
 }
 async function ensureReader(job: Job) {
   if ((await sourceInTab(job.tab))?.id !== job.source.id)
-    throw new Error('请在原商品页完成登录或验证，再点击继续。');
+    throw fail('error.resumeOnOrigin');
   const ping = () =>
     chrome.tabs.sendMessage(job.tab, { channel: 'tk-page', action: 'ping' }).catch(() => null);
   let reader = await ping();
@@ -79,7 +80,7 @@ async function ensureReader(job: Job) {
     reader = await ping();
     if (reader && !reader.busy) return;
   }
-  throw new Error('未能连接商品页，请刷新并确认商品和评论可见。');
+  throw fail('error.noReader');
 }
 async function read(job: Job, index: number, verify = false): Promise<ReviewPage> {
   const cmd: PageCommand = {
@@ -92,11 +93,12 @@ async function read(job: Job, index: number, verify = false): Promise<ReviewPage
     expectedTotal: job.total,
   };
   const response = await chrome.tabs.sendMessage(job.tab, cmd).catch(() => {
-    throw new Error('商品页已关闭、刷新或离开，请在原商品页继续。');
+    throw fail('error.tabGone');
   });
   if (!response?.ok) {
-    if (response?.changed) throw new ChangedPage(response.error);
-    throw new Error(response?.error || '没有收到有效的评论页。');
+    // The content script reports a key and parameters. Anything else is not trusted as text.
+    const error = isMsg(response?.error) ? response.error : msg('error.noValidPage');
+    throw response?.changed ? new ChangedPage(error) : new Problem(error);
   }
   return response.page;
 }
@@ -122,14 +124,14 @@ async function collect(initial: Job) {
       try {
         if (verify) {
           job = await phase(job, {
-            note: '正在定位并核对第 ' + job.page + ' 页，已保存 ' + job.count + ' 条评论。',
+            notice: notice('info', msg('note.verifying', { page: job.page, count: job.count })),
           });
           const saved = await read(job, job.page, true);
           if (
             saved.total !== job.total ||
             JSON.stringify(saved.reviews.map((r) => r.id)) !== JSON.stringify(job.lastIds)
           ) {
-            throw new ChangedPage('第 ' + job.page + ' 页的评论标识或总数与保存时不同。');
+            throw new ChangedPage(msg('error.checkpointChanged', { page: job.page }));
           }
           verify = false;
         }
@@ -142,12 +144,15 @@ async function collect(initial: Job) {
         verify = false;
         restart = true;
         rescanned = true;
-        job = await phase(job, { restartReason: e.message, note: '正在从第一页重新核对。' });
+        job = await phase(job, {
+          restart: e.msg,
+          notice: notice('info', msg('note.restarting')),
+        });
       }
     }
     if (job.phase === 'ready') await chrome.alarms.clear(watchName(job));
   } catch (e) {
-    await phase(job, { phase: 'paused', note: problem(e) }).catch(() => {});
+    await phase(job, { phase: 'paused', notice: notice('warning', toMsg(e)) }).catch(() => {});
     await chrome.alarms.clear(watchName(job));
   }
 }
@@ -174,13 +179,13 @@ async function hasBlobDocument() {
 function makeBlob(job: Job, csv: string, filename: string) {
   return withBlob(async () => {
     const active = await currentJob();
-    if (!active) throw new Error('这批评论已被清除。');
+    if (!active) throw fail('error.batchCleared');
     assertCurrent(active, job);
     if (!(await hasBlobDocument())) {
       await chrome.offscreen.createDocument({
         url: pageURL('offscreen.html'),
         reasons: [chrome.offscreen.Reason.BLOBS],
-        justification: '为本次导出创建 UTF-8 CSV 下载文件。',
+        justification: 'Create the UTF-8 CSV file for this export.',
       });
     }
     const result = await chrome.runtime.sendMessage({
@@ -194,7 +199,7 @@ function makeBlob(job: Job, csv: string, filename: string) {
       typeof result?.url !== 'string' ||
       !result.url.startsWith('blob:' + chrome.runtime.getURL(''))
     )
-      throw new Error('CSV 下载文件创建失败。');
+      throw fail('error.blobFailed');
     return result.url as string;
   });
 }
@@ -217,24 +222,9 @@ const resetExport = {
   blobUrl: undefined,
   downloadId: undefined,
 };
-async function finishExport(job: Job, note: string) {
-  await phase(job, { ...resetExport, phase: 'ready', note });
+async function finishExport(job: Job, result: Notice) {
+  await phase(job, { ...resetExport, phase: 'ready', notice: result });
   await chrome.alarms.clear(watchName(job));
-}
-function reportText(report: ExportReport) {
-  const totalSkipped = Object.values(report.skipped).reduce((sum, count) => sum + count, 0);
-  const reasons = skipSummary(report.skipped);
-  return (
-    'CSV 写入 ' +
-    report.count +
-    ' 条评论、' +
-    report.photos +
-    ' 个图片链接。跳过 ' +
-    totalSkipped +
-    ' 条' +
-    (reasons ? '（' + reasons + '）' : '') +
-    '。'
-  );
 }
 async function findDownload(job: Job) {
   if (!job.blobUrl) return;
@@ -246,13 +236,14 @@ async function findDownload(job: Job) {
 async function settle(job: Job) {
   if (job.phase !== 'downloading') return;
   const item = await findDownload(job);
-  let note: string;
+  let result: Notice;
   if (item?.state === 'complete') {
-    note = '已下载 ' + (item.filename.split(/[\\/]/).at(-1) ?? '') + '。' + reportText(job.report!);
+    const file = item.filename.split(/[\\/]/).at(-1) ?? '';
+    result = { ...notice('success', msg('note.downloaded', { file })), report: job.report };
   } else if (item?.state === 'interrupted' || (!item && !checking.has(operationKey(job)))) {
-    note = '下载未完成，已保留本次采集，可重新导出。';
+    result = notice('warning', msg('note.downloadIncomplete'));
   } else return;
-  await finishExport(job, note);
+  await finishExport(job, result);
   await releaseBlob(job);
 }
 async function cancelBatch(job: Job) {
@@ -285,13 +276,16 @@ async function exportJob(initial: Job, signal: AbortSignal) {
       await phase(job, {
         phase: 'ready',
         issues: result.issues,
-        note: '部分图片暂时不能读取。可重试，或为指定评论选择仅导正文。',
+        notice: notice('warning', msg('note.mediaIssues')),
       });
       await chrome.alarms.clear(watchName(job));
       return;
     }
     if (!result.csv) {
-      await finishExport(job, '没有符合条件的评论。' + reportText(result.report));
+      await finishExport(job, {
+        ...notice('warning', msg('note.noMatches')),
+        report: result.report,
+      });
       return;
     }
     const id = formats[job.options.format].needsTarget ? job.target!.id : job.source.id;
@@ -303,7 +297,7 @@ async function exportJob(initial: Job, signal: AbortSignal) {
       issues: [],
       blobUrl: url,
       report: result.report,
-      note: '',
+      notice: undefined,
     });
     signal.throwIfAborted();
     const downloadId = await chrome.downloads.download({
@@ -321,7 +315,9 @@ async function exportJob(initial: Job, signal: AbortSignal) {
     await settle(job);
   } catch (e) {
     // Only the matching batch, revision and phase can be returned to ready.
-    await finishExport(job, '导出未完成。' + problem(e)).catch(() => {});
+    await finishExport(job, notice('error', msg('note.exportFailed', { cause: toMsg(e) }))).catch(
+      () => {},
+    );
     await releaseBlob(job).catch(() => {});
   }
 }
@@ -377,7 +373,7 @@ chrome.tabs.onRemoved.addListener((id) => {
         return phase(job, {
           phase: 'paused',
           revision: job.revision + 1,
-          note: '商品页已关闭。重新打开相同商品后可以继续。',
+          notice: notice('warning', msg('note.tabClosed')),
         });
     })
     .catch(() => {});
@@ -410,7 +406,7 @@ async function handle(cmd: Command) {
   }
   if (cmd.action === 'start') {
     const source = await sourceInTab(cmd.tab);
-    if (!source || source.id !== cmd.sourceId) throw new Error('当前来源商品已改变，请重新核对。');
+    if (!source || source.id !== cmd.sourceId) throw fail('error.sourceChanged');
     const { job, previous } = await startJob(cmd.tab, source, cmd.id);
     try {
       if (previous) await cancelBatch(previous);
@@ -422,14 +418,14 @@ async function handle(cmd: Command) {
     return {};
   }
   const job = await currentJob();
-  if (!job || job.id !== cmd.id) throw new Error('该任务已结束，请重新打开侧栏。');
+  if (!job || job.id !== cmd.id) throw fail('error.jobEnded');
   if (cmd.action !== 'discard' && job.revision !== cmd.revision)
-    throw new Error('导出设置或任务状态已变更。');
+    throw fail('error.staleRevision');
   switch (cmd.action) {
     case 'configure': {
-      if (job.phase !== 'ready') throw new Error('请等待当前操作完成。');
+      if (job.phase !== 'ready') throw fail('error.busy');
       const options = validateOptions(cmd.options);
-      await phase(job, { ...resetExport, options, revision: job.revision + 1, note: '' });
+      await phase(job, { ...resetExport, options, revision: job.revision + 1, notice: undefined });
       break;
     }
     case 'invalid': {
@@ -439,7 +435,7 @@ async function handle(cmd: Command) {
         .map((r) => ({
           id: r.id,
           name: r.name,
-          fields: r.body.trim() ? invalidFields(r) : [...invalidFields(r), '正文'],
+          fields: r.body.trim() ? invalidFields(r) : [...invalidFields(r), 'body' as const],
         }));
       return { entries };
     }
@@ -448,7 +444,7 @@ async function handle(cmd: Command) {
         await phase(job, {
           phase: 'paused',
           revision: job.revision + 1,
-          note: '已暂停，可以在原商品页继续。',
+          notice: notice('info', msg('note.paused')),
         });
         await stopReader(job);
         await chrome.alarms.clear(watchName(job));
@@ -457,12 +453,12 @@ async function handle(cmd: Command) {
     case 'resume': {
       if (job.phase !== 'paused') break;
       if ((await sourceInTab(cmd.tab))?.id !== job.source.id)
-        throw new Error('请打开本任务对应的 TikTok 商品后继续。');
+        throw fail('error.openSourceProduct');
       const next = await phase(job, {
         phase: 'collecting',
         revision: job.revision + 1,
         tab: cmd.tab,
-        note: '',
+        notice: undefined,
       });
       await keepWatch(next);
       runCollection(next);
@@ -470,7 +466,7 @@ async function handle(cmd: Command) {
     }
     case 'omit': {
       if (job.phase !== 'ready' || !job.issues.some((r) => r.id === cmd.review))
-        throw new Error('请先检查该条评论的图片。');
+        throw fail('error.checkImagesFirst');
       const id = cmd.review!;
       await editJob(job.id, (current) => {
         assertCurrent(current, job);
@@ -483,7 +479,7 @@ async function handle(cmd: Command) {
       break;
     }
     case 'export': {
-      if (job.phase !== 'ready' || job.count !== job.total) throw new Error('请先完成采集。');
+      if (job.phase !== 'ready' || job.count !== job.total) throw fail('error.collectFirst');
       const target = formats[job.options.format].needsTarget
         ? parseTarget(cmd.target ?? '')
         : job.target;
@@ -492,7 +488,7 @@ async function handle(cmd: Command) {
         phase: 'checking',
         revision: job.revision + 1,
         target,
-        note: '',
+        notice: undefined,
         issues: [],
         omit: sameTarget && job.issues.length ? job.omit : [],
       });
@@ -511,7 +507,7 @@ async function handle(cmd: Command) {
       break;
     }
     default:
-      throw new Error('无法识别的操作。');
+      throw fail('error.unknownAction');
   }
   return {};
 }
@@ -526,7 +522,7 @@ chrome.runtime.onMessage.addListener((cmd: Command, sender, respond) => {
     ? guardTask(() => handle(cmd)) : handle(cmd);
   void result.then(
     (data) => respond({ ok: true, ...data }),
-    (e) => respond({ ok: false, error: problem(e) }),
+    (e) => respond({ ok: false, error: toMsg(e) }),
   );
   return true;
 });

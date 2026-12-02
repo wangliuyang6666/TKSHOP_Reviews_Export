@@ -1,5 +1,6 @@
 import { ARM, REPLY } from './source.ts';
-import { ChangedPage, isDate, problem, tiktokId, type ReviewPage } from './core.ts';
+import { ChangedPage, isDate, tiktokId, type ReviewPage } from './core.ts';
+import { fail, isMsg, msg, Problem, toMsg, type Msg } from './message.ts';
 
 const recent = /^(most recent|recent|newest(?: first)?|latest|時間最近|最近|最新|时间最近)$/i;
 const recommended = /^(recommended|most relevant|推薦|推荐)$/i;
@@ -24,16 +25,16 @@ function challenge() {
         )),
   );
 }
-async function until<T>(fn: () => T | undefined | null | false, message: string, ms = 9000): Promise<T> {
+async function until<T>(fn: () => T | undefined | null | false, message: Msg, ms = 9000): Promise<T> {
   const deadline = Date.now() + ms;
   do {
     activeRead?.controller.signal.throwIfAborted();
-    if (challenge()) throw new Error('请在商品页完成验证，然后点击继续。');
+    if (challenge()) throw fail('error.challenge');
     const value = fn();
     if (value) return value;
     await wait(140);
   } while (Date.now() < deadline);
-  throw new Error(message);
+  throw new Problem(message);
 }
 function textControl(root: ParentNode, pattern: RegExp) {
   const nodes = [...root.querySelectorAll<HTMLElement>('button,[role="option"],a,span,div')];
@@ -52,7 +53,7 @@ function sortControl() {
   );
 }
 async function chooseSort(pattern: RegExp) {
-  const control = await until(sortControl, '未找到评论排序，请确认已登录并能看到商品评论。');
+  const control = await until(sortControl, msg('error.noSort'));
   press(control);
   const option = await until(
     () => {
@@ -61,13 +62,13 @@ async function chooseSort(pattern: RegExp) {
         if (match) return match;
       }
     },
-    '未找到目标排序选项。',
+    msg('error.noSortOption'),
     3500,
   );
   // Scrolling a floating menu item can dismiss its portal before the click reaches it.
   const item = option.closest<HTMLElement>('.tux-menu-item');
   (item?.querySelector<HTMLElement>('[class*="interaction-container"]') ?? option).click();
-  await until(() => pattern.test(norm(sortControl()?.innerText ?? '')), '评论排序尚未更新。');
+  await until(() => pattern.test(norm(sortControl()?.innerText ?? '')), msg('error.sortNotUpdated'));
 }
 function activeMarker() {
   return section()?.querySelector<HTMLElement>(
@@ -134,15 +135,15 @@ async function capture(
 ): Promise<ReviewPage> {
   const token = crypto.randomUUID();
   let page: ReviewPage | undefined;
-  let issue = '';
+  let issue: Msg | undefined;
   const onReply = (event: Event) => {
     try {
       const data = JSON.parse((event as CustomEvent<string>).detail);
       if (data.token !== token) return;
-      if (data.error) issue = String(data.error);
+      if (data.error) issue = isMsg(data.error) ? data.error : msg('error.unreadableReply');
       else page = data.page;
     } catch {
-      issue = '页面返回的评论无法读取。';
+      issue = msg('error.unreadableReply');
     }
   };
   document.addEventListener(REPLY, onReply);
@@ -153,11 +154,11 @@ async function capture(
     await action();
     return await until(
       () => {
-        if (issue) throw new Error(issue);
-        if (tiktokId(location.href) !== product) throw new Error('已离开当前商品页。');
+        if (issue) throw new Problem(issue);
+        if (tiktokId(location.href) !== product) throw fail('error.leftProduct');
         return page && page.product === product && page.index === index && renderedPage(page) && page;
       },
-      '第 ' + index + ' 页的评论响应、页码或总数没有完成核对。请检查商品页后继续。',
+      msg('error.pageNotVerified', { page: index }),
       14000,
     );
   } finally {
@@ -183,7 +184,7 @@ async function firstPage(product: string, root: HTMLElement): Promise<ReviewPage
     // Reset re-fetches the first page. Wait for all filters to clear before choosing a sort.
     await capture(product, 1, () => press(clear), 'either');
   }
-  const sort = await until(sortControl, '未找到评论排序控件。');
+  const sort = await until(sortControl, msg('error.noSortControl'));
   if (recent.test(norm(sort.innerText))) {
     await capture(product, 1, () => chooseSort(recommended), 1);
   }
@@ -192,7 +193,7 @@ async function firstPage(product: string, root: HTMLElement): Promise<ReviewPage
 async function savedPage(cmd: PageCommand, root: HTMLElement): Promise<ReviewPage> {
   const checkTotal = (total: number | null) => {
     if (total !== null && cmd.expectedTotal != null && total !== cmd.expectedTotal) {
-      throw new ChangedPage('商品的评论总数已从 ' + cmd.expectedTotal + ' 变为 ' + total + '。');
+      throw new ChangedPage(msg('error.totalChangedTo', { from: cmd.expectedTotal, to: total }));
     }
   };
   checkTotal(totalInView(root));
@@ -224,19 +225,19 @@ async function savedPage(cmd: PageCommand, root: HTMLElement): Promise<ReviewPag
     if (to === cmd.index) return page;
     index = to;
   }
-  throw new Error('暂时无法定位已保存的第 ' + cmd.index + ' 页。请确认分页控件可见后继续。');
+  throw fail('error.cannotLocatePage', { page: cmd.index });
 }
 async function read(cmd: PageCommand): Promise<ReviewPage> {
   if (!cmd.product || tiktokId(location.href) !== cmd.product)
-    throw new Error('请回到本任务的 TikTok 商品页。');
-  const root = await until(section, '当前页面没有出现商品评论，请完成登录或验证后继续。', 12000);
+    throw fail('error.returnToProduct');
+  const root = await until(section, msg('error.noReviewsSection'), 12000);
   if (cmd.verify) return savedPage(cmd, root);
   if (cmd.index === 1) return firstPage(cmd.product, root);
   if (!recent.test(norm(sortControl()?.innerText ?? '')) || activeIndex() !== cmd.index - 1) {
-    throw new Error('商品页的排序或页码已改变。点击继续可定位到上次保存的进度。');
+    throw fail('error.sortOrPageChanged');
   }
   const forward = textControl(root, next);
-  if (!forward) throw new Error('没有找到下一页，尚未采集完整。');
+  if (!forward) throw fail('error.noNextPage');
   return capture(cmd.product, cmd.index, () => press(forward));
 }
 chrome.runtime.onMessage.addListener((cmd: PageCommand, _sender, respond) => {
@@ -246,19 +247,19 @@ chrome.runtime.onMessage.addListener((cmd: PageCommand, _sender, respond) => {
     return;
   }
   if (cmd.action === 'stop') {
-    if (activeRead?.key === cmd.key) activeRead.controller.abort(new Error('已暂停本次读取。'));
+    if (activeRead?.key === cmd.key) activeRead.controller.abort(fail('error.readStopped'));
     respond({ ok: true });
     return;
   }
   if (activeRead) {
-    respond({ ok: false, error: '页面仍在核对上一项操作，请稍后继续。' });
+    respond({ ok: false, error: msg('error.pageBusy') });
     return;
   }
   activeRead = { key: cmd.key, controller: new AbortController() };
   void read(cmd)
     .then(
       (page) => respond({ ok: true, page }),
-      (e) => respond({ ok: false, error: problem(e), changed: e instanceof ChangedPage }),
+      (e) => respond({ ok: false, error: toMsg(e), changed: e instanceof ChangedPage }),
     )
     .finally(() => {
       activeRead = undefined;

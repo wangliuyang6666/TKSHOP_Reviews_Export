@@ -35,6 +35,20 @@ const original = unzipSync(
   ),
 );
 const future = {};
+// Published releases are frozen and show Chinese wording. Builds from this tree expose the
+// key of what they show, so their checks do not depend on the browser's language.
+const shows = (page, selector, key, legacyText, options = {}) =>
+  page.waitForFunction(
+    (selector, key, legacyText, frozen) => {
+      const node = document.querySelector(selector);
+      return frozen ? node.textContent.includes(legacyText) : node.dataset.msg === key;
+    },
+    options,
+    selector,
+    key,
+    legacyText,
+    !!from,
+  );
 let browser, id, setup, panel;
 const row = { ...sampleRow(), ordinal: 0 };
 const job = {
@@ -190,7 +204,7 @@ async function chooseDirectory() {
       document.querySelector('#folder-status').textContent,
     { timeout: 20000 },
   );
-  assert.match(await setup.$eval('#folder-status', (e) => e.textContent), /已授权/);
+  await shows(setup, '#folder-status', 'setup.bound', '已授权');
 }
 async function openPanel(version) {
   panel = await browser.newPage();
@@ -292,9 +306,7 @@ try {
   job.tab = await setup.evaluate(async () => (await chrome.tabs.getCurrent()).id);
   await dbOp(panel, 'tkshop-review-task', 'seed', { job, row });
   await panel.click('#update-now');
-  await panel.waitForFunction(() =>
-    document.querySelector('#update-note').textContent.includes('采集完成或暂停'),
-  );
+  await shows(panel, '#update-note', 'update.wait.collecting', '采集完成或暂停');
   await panel.evaluate(
     (version) => chrome.runtime.sendMessage({ channel: 'tk-update', action: 'confirm', version }),
     next,
@@ -317,8 +329,12 @@ try {
     timeout: 30000,
   });
   await openPanel(next);
+  // The panel is now the new build, whichever release it replaced.
   await panel.waitForFunction(
-    (v) => document.querySelector('#update-note').textContent.includes('已成功更新到 v' + v),
+    (v) => {
+      const note = document.querySelector('#update-note');
+      return note.dataset.msg === 'update.installed' && note.textContent.includes(v);
+    },
     { timeout: 15000 },
     next,
   );
@@ -328,8 +344,17 @@ try {
     ...job,
     phase: 'paused',
     revision: job.revision + 1,
-    note: '已暂停，可以在原商品页继续。',
+    // The release that was running wrote the pause. 0.3.0 stored its wording.
+    ...(from
+      ? { note: '已暂停，可以在原商品页继续。' }
+      : { notice: { tone: 'info', text: { key: 'note.paused' } } }),
   });
+  // The new panel still shows a note that an older release left behind.
+  if (from)
+    await panel.waitForFunction(() => {
+      const note = document.querySelector('#task-note');
+      return note.dataset.msg === 'legacy.text' && note.textContent.includes('已暂停');
+    });
   assert.equal(JSON.parse(await readFile(join(folder, 'manifest.json'), 'utf8')).version, next);
   assert.equal(
     JSON.parse(

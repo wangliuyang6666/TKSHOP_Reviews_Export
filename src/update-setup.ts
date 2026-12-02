@@ -1,13 +1,20 @@
 import { readInstalledMarker, verifyDirectory } from './update-install.ts';
 import { stored, readwrite, saveValue, type Folder } from './update-store.ts';
+import { fail, isMsg, msg, Problem, toMsg, type Msg } from './message.ts';
+import { initPageLocale, onLocaleChange, setMsg } from './i18n/dom.ts';
 
 const choose = document.querySelector<HTMLButtonElement>('#choose-folder')!;
 const restore = document.querySelector<HTMLButtonElement>('#restore-permission')!;
 const status = document.querySelector<HTMLElement>('#folder-status')!;
 let folder: Folder | undefined;
+let current: { message: Msg; tone: string } | undefined;
 type PickerWindow = Window & {
   showDirectoryPicker(options: { mode: 'readwrite'; id: string }): Promise<Folder>;
 };
+function report(message: Msg, tone = 'info') {
+  current = { message, tone };
+  setMsg(status, message, tone);
+}
 async function bind(select: () => Promise<Folder>) {
   choose.disabled = restore.disabled = true;
   try {
@@ -16,16 +23,13 @@ async function bind(select: () => Promise<Folder>) {
     await saveValue('folder', selected);
     folder = selected;
     const result = await chrome.runtime.sendMessage({ channel: 'tk-update', action: 'bound' });
-    if (!result?.ok) throw new Error(result?.error ?? '后台未响应，请重新打开侧栏。');
+    if (!result?.ok)
+      throw new Problem(isMsg(result?.error) ? result.error : msg('error.noBackground'));
     restore.hidden = true;
-    status.textContent = '已授权「' + selected.name + '」。可以关闭此页并返回扩展侧栏。';
+    report(msg('setup.bound', { name: selected.name }), 'success');
   } catch (e) {
-    status.textContent =
-      e instanceof DOMException && e.name === 'AbortError'
-        ? '已取消选择。'
-        : e instanceof Error
-          ? e.message
-          : String(e);
+    if (e instanceof DOMException && e.name === 'AbortError') report(msg('setup.cancelled'));
+    else report(toMsg(e), 'error');
   } finally {
     choose.disabled = restore.disabled = false;
   }
@@ -40,16 +44,21 @@ choose.onclick = () =>
 restore.onclick = () =>
   void bind(async () => {
     if (!folder || (await folder.requestPermission(readwrite)) !== 'granted')
-      throw new Error('需要原安装目录的写入权限。');
+      throw fail('setup.needsWrite');
     return folder;
   });
 async function loadFolder() {
   folder = await stored<Folder>('folder');
   if (!folder) return;
   restore.hidden = (await folder.queryPermission(readwrite)) === 'granted';
-  status.textContent =
-    '已选择「' + folder.name + '」。' + (restore.hidden ? '写入权限有效。' : '请恢复写入权限。');
+  report(
+    msg(restore.hidden ? 'setup.selected' : 'setup.selectedNeedsWrite', { name: folder.name }),
+    restore.hidden ? 'success' : 'warning',
+  );
 }
-void loadFolder().catch((e) => {
-  status.textContent = String(e);
-});
+void initPageLocale()
+  .then(() => {
+    onLocaleChange(() => current && setMsg(status, current.message, current.tone));
+    return loadFolder();
+  })
+  .catch((e) => report(toMsg(e), 'error'));

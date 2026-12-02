@@ -7,6 +7,7 @@ import {
   type Source,
 } from './core.ts';
 import { defaultOptions } from './formats.ts';
+import { fail, msg } from './message.ts';
 
 let connection: Promise<IDBDatabase> | undefined;
 function db() {
@@ -48,7 +49,7 @@ async function transact<T>(
   const tx = (await db()).transaction(stores, mode);
   const done = new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onabort = () => reject(tx.error ?? new Error('临时存储事务已取消。'));
+    tx.onabort = () => reject(tx.error ?? fail('error.storageAborted'));
   });
   try {
     const value = await body(tx);
@@ -76,9 +77,21 @@ async function load(tx: IDBTransaction): Promise<Job | undefined> {
         count: job.counts.eligible,
         photos: job.exportedPhotos ?? 0,
         filtered: 0,
-        skipped: { 缺少正文: job.counts.ratingsOnly, 缺少必填字段: job.counts.invalid },
+        skipped: { noBody: job.counts.ratingsOnly, missingRequired: job.counts.invalid },
       };
     }
+  }
+  // Releases up to 0.3.0 stored rendered Chinese text. Keep showing it until the next step replaces it.
+  if (job?.note) {
+    job.notice ??= {
+      tone: job.note.startsWith('已下载') ? 'success' : 'info',
+      text: msg('legacy.text', { text: job.note }),
+    };
+    job.note = '';
+  }
+  if (job?.restartReason) {
+    job.restart ??= msg('legacy.text', { text: job.restartReason });
+    delete job.restartReason;
   }
   return job;
 }
@@ -88,14 +101,14 @@ async function save(tx: IDBTransaction, job: Job) {
 export const currentJob = () => transact(['job'], 'readonly', load);
 export const allReviews = (id: string): Promise<Review[]> =>
   transact(['job', 'reviews'], 'readonly', async (tx) => {
-    if ((await load(tx))?.id !== id) throw new Error('这批评论已被清除或替换。');
+    if ((await load(tx))?.id !== id) throw fail('error.batchReplaced');
     return request(tx.objectStore('reviews').index('ordinal').getAll());
   });
 export async function startJob(tab: number, source: Source, replaceId?: string) {
   return transact(['job', 'reviews'], 'readwrite', async (tx) => {
     const previous = await load(tx);
     if (previous?.id !== replaceId || previous?.source.id === source.id) {
-      throw new Error('当前批次已变更，请核对来源商品后重试。');
+      throw fail('error.batchChanged');
     }
     const job: Job = {
       id: crypto.randomUUID(),
@@ -121,7 +134,7 @@ export async function startJob(tab: number, source: Source, replaceId?: string) 
 export async function editJob(id: string, apply: (job: Job) => Job) {
   return transact(['job'], 'readwrite', async (tx) => {
     const job = await load(tx);
-    if (!job || job.id !== id) throw new Error('当前任务已结束或已更换。');
+    if (!job || job.id !== id) throw fail('error.jobReplaced');
     const updated = apply(job);
     await save(tx, updated);
     return updated;
@@ -133,12 +146,12 @@ export function assertCurrent(current: Job, expected: Job) {
     current.phase !== expected.phase ||
     current.id !== expected.id
   )
-    throw new Error('任务状态已变更。');
+    throw fail('error.jobStateChanged');
 }
 export async function recordPage(expected: Job, page: ReviewPage, restart: boolean) {
   return transact(['job', 'reviews'], 'readwrite', async (tx) => {
     const current = await load(tx);
-    if (!current) throw new Error('任务已结束。');
+    if (!current) throw fail('error.jobFinished');
     assertCurrent(current, expected);
     const store = tx.objectStore('reviews');
     let base = current;
@@ -158,7 +171,7 @@ export async function recordPage(expected: Job, page: ReviewPage, restart: boole
 export async function clearJob(id: string) {
   return transact(['job', 'reviews'], 'readwrite', async (tx) => {
     const job = await load(tx);
-    if (!job || job.id !== id) throw new Error('这批评论已被清除或替换。');
+    if (!job || job.id !== id) throw fail('error.batchReplaced');
     await Promise.all([
       request(tx.objectStore('reviews').clear()),
       request(tx.objectStore('job').delete('active')),

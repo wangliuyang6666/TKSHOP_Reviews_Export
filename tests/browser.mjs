@@ -6,8 +6,16 @@ import puppeteer from 'puppeteer-core';
 import { parse } from 'csv-parse/sync';
 import { originalA, originalB, packet, sourceId, targetId } from './fixtures.ts';
 import { OKENDO_HEADERS } from '../src/formats.ts';
+import { createTranslator, locales, resolveLocale } from '../src/i18n/index.ts';
+import { reportText, skipSummary } from '../src/i18n/describe.ts';
 
 const executablePath = process.env.CHROME_BIN;
+// The interface language is pinned through the extension's own setting, which behaves the same
+// on every platform. Expected wording comes from the catalog, never from this file.
+const LOCALE = process.env.TKSHOP_TEST_LOCALE ?? 'zh-CN';
+assert.ok(locales.includes(LOCALE), 'Unknown TKSHOP_TEST_LOCALE ' + LOCALE);
+const t = createTranslator(LOCALE);
+let languageSaved = false;
 const extensionDir = resolve(process.env.TKSHOP_TEST_EXTENSION_DIR ?? 'dist');
 const manifest = JSON.parse(await readFile(join(extensionDir, 'manifest.json'), 'utf8'));
 if (!executablePath) throw new Error('Set CHROME_BIN to the Chrome for Testing executable.');
@@ -110,12 +118,23 @@ async function openPanel() {
   panel = await browser.newPage();
   await panel.goto('chrome-extension://' + extensionId + '/' + manifest.side_panel.default_path);
   await shopPage.bringToFront();
+  await panel.waitForFunction(() => document.documentElement.lang, { polling: 100 });
+  // Once chosen, the language must survive panel reloads and browser restarts.
+  if (languageSaved) assert.equal(await panel.$eval('#language', (e) => e.value), LOCALE);
+  else await useLanguage(LOCALE);
+  languageSaved = true;
   await panel.waitForFunction(
     (id) => document.querySelector('#source-id').textContent.includes(id),
     { polling: 100 },
     sourceId,
   );
 }
+async function useLanguage(choice, expected = choice) {
+  await panel.select('#language', choice);
+  await panel.waitForFunction((lang) => document.documentElement.lang === lang, { polling: 100 }, expected);
+}
+const note = (id = 'task-note') => panel.$eval('#' + id, (el) => ({ key: el.dataset.msg, text: el.textContent }));
+const textOf = (selector) => panel.$eval(selector, (el) => el.textContent);
 async function press(id) {
   await panel.waitForFunction(
     (id) => {
@@ -127,13 +146,20 @@ async function press(id) {
   );
   await panel.evaluate((id) => document.getElementById(id).click(), id);
 }
-const phase = (label) =>
+const phase = (name) =>
   panel.waitForFunction(
-    (label) =>
+    (name) =>
       !document.querySelector('#task').hidden &&
-      document.querySelector('#phase').textContent === label,
+      document.querySelector('#phase').dataset.phase === name,
     { polling: 100, timeout: 60000 },
-    label,
+    name,
+  );
+const noteIs = (key, id = 'task-note', timeout = 30000) =>
+  panel.waitForFunction(
+    (key, id) => document.getElementById(id).dataset.msg === key,
+    { polling: 100, timeout },
+    key,
+    id,
   );
 async function clearBatch() {
   await press('discard');
@@ -141,11 +167,14 @@ async function clearBatch() {
   await panel.waitForFunction(() => document.querySelector('#task').hidden, { polling: 100 });
 }
 async function assertReady() {
-  await phase('采集完成');
+  await phase('ready');
   const values = await panel.evaluate(() =>
     ['page-no', 'progress-label'].map((id) => document.getElementById(id).textContent),
   );
-  assert.deepEqual(values, ['已核对 19 页', '已采集 92 / 92 条']);
+  assert.deepEqual(values, [
+    t('progress.pages', { page: 19 }),
+    t('progress.collected', { count: 92, total: 92 }),
+  ]);
 }
 async function chooseFormat(value) {
   await panel.select('#format', value);
@@ -180,8 +209,9 @@ async function download() {
   await press('export');
   await panel.waitForFunction(
     async (ids) =>
-      document.querySelector('#phase').textContent === '采集完成' &&
-      document.querySelector('#task-note').textContent.startsWith('已下载') &&
+      document.querySelector('#phase').dataset.phase === 'ready' &&
+      document.querySelector('#task-note').dataset.msg === 'note.downloaded' &&
+      document.querySelector('#task-note').dataset.tone === 'success' &&
       (await chrome.downloads.search({ state: 'complete' })).some((i) => !ids.includes(i.id)),
     { polling: 100 },
     previous,
@@ -194,9 +224,10 @@ async function download() {
   return parse(await readFile(item.filename, 'utf8'), { columns: true, bom: true });
 }
 async function finishAtCheckpoint(returnToFirst) {
-  await phase('采集已暂停');
-  assert.match(await panel.$eval('#task-note', (el) => el.textContent), /验证/);
-  assert.equal(await panel.$eval('#progress-label', (el) => el.textContent), '已采集 85 / 92 条');
+  await phase('paused');
+  assert.equal((await note()).key, 'error.challenge');
+  assert.equal((await note()).text, t('error.challenge'));
+  assert.equal(await textOf('#progress-label'), t('progress.collected', { count: 85, total: 92 }));
   // These are fixture controls. Model the two different positions a real verification can leave behind.
   await shopPage.$eval('#captcha_container', (el) => el.remove());
   if (returnToFirst) {
@@ -211,6 +242,40 @@ async function finishAtCheckpoint(returnToFirst) {
   assert.deepEqual(supplied.slice(before), returnToFirst ? [1, 19, 17, 18, 19] : [17, 18, 19]);
   assert.equal(await panel.$eval('#restart-note', (el) => el.hidden), true);
 }
+// Every supported language renders the same finished batch from its own catalog, without a reload.
+async function everyLanguage() {
+  const worker = await (
+    await browser.waitForTarget((t) => t.type() === 'service_worker' && t.url().endsWith('/worker.js'))
+  ).worker();
+  // The worker never renders text, but the API the pages rely on must exist there too.
+  const ui = await worker.evaluate(() => chrome.i18n.getUILanguage());
+  assert.equal(await panel.evaluate(() => chrome.i18n.getUILanguage()), ui);
+  await useLanguage('auto', resolveLocale('auto', ui));
+  for (const locale of [...locales.filter((l) => l !== LOCALE), LOCALE]) {
+    const say = createTranslator(locale);
+    await useLanguage(locale);
+    const shown = await panel.evaluate(() => ({
+      title: document.title,
+      phase: document.querySelector('#phase').textContent,
+      progress: document.querySelector('#progress-label').textContent,
+      pages: document.querySelector('#page-no').textContent,
+      submit: document.querySelector('#export').textContent,
+      formats: [...document.querySelector('#format').options].map((o) => o.text),
+      empty: [...document.querySelectorAll('[data-i18n]')]
+        .filter((node) => !node.textContent.trim())
+        .map((node) => node.dataset.i18n),
+    }));
+    assert.deepEqual(shown, {
+      title: say('app.title'),
+      phase: say('phase.ready'),
+      progress: say('progress.collected', { count: 92, total: 92 }),
+      pages: say('progress.pages', { page: 19 }),
+      submit: say('export.submit', { format: say('format.generic.label') }),
+      formats: [say('format.generic.label'), say('format.okendo.label'), say('format.judgeme.label')],
+      empty: [],
+    });
+  }
+}
 try {
   await openChrome();
   await shopPage.evaluate(() => {
@@ -220,32 +285,26 @@ try {
     document.body.append(challenge);
   });
   await press('start');
-  await phase('采集已暂停');
-  assert.match(await panel.$eval('#task-note', (e) => e.textContent), /验证/);
+  await phase('paused');
+  assert.equal((await note()).key, 'error.challenge');
   await shopPage.$eval('#captcha_container', (el) => el.remove());
   await press('resume');
-  await phase('采集已暂停');
-  await panel.waitForFunction(
-    () => document.querySelector('#task-note').textContent.includes('TikTok'),
-    { polling: 100 },
-  );
-  assert.ok((await panel.$eval('#progress-label', (e) => e.textContent)).includes('5 / 92'));
+  await phase('paused');
+  await noteIs('error.incompleteData');
+  assert.equal(await textOf('#progress-label'), t('progress.collected', { count: 5, total: 92 }));
   assert.equal(await panel.$eval('#export', (e) => e.disabled), true);
   // The profile carries the first-page transaction into a fresh browser process.
   await browser.close();
   await openChrome();
-  await phase('采集已暂停');
+  await phase('paused');
   await shopPage.evaluate(() => {
     window.stallPage = 2;
     document.querySelector('#filter').click();
   });
   await press('resume');
-  await panel.waitForFunction(
-    () =>
-      document.querySelector('#phase').textContent === '采集已暂停' &&
-      document.querySelector('#task-note').textContent.includes('页码'),
-    { polling: 100, timeout: 30000 },
-  );
+  await phase('paused');
+  await noteIs('error.pageNotVerified');
+  assert.equal((await note()).text, t('error.pageNotVerified', { page: 2 }));
   assert.equal(await panel.$eval('#export', (e) => e.disabled), true);
   await shopPage.evaluate(() => {
     window.challengePage = 18;
@@ -254,6 +313,7 @@ try {
   await panel.close();
   await openPanel();
   await finishAtCheckpoint(true);
+  await everyLanguage();
   assert.equal(await panel.$eval('#target-block', (e) => e.hidden), true);
   const totalRequests = supplied.length;
   const initialMedia = mediaRequests;
@@ -284,7 +344,7 @@ try {
   assert.equal(okendo[1].imageUrls, '');
   failImage = false;
   await chooseFormat('judgeme');
-  assert.match(await panel.$eval('#format-note', (el) => el.textContent), /手动审核所有新收到的评论/);
+  assert.equal(await textOf('#format-note'), t('format.judgeme.note'));
   assert.equal(
     await panel.$eval('#moderation-settings', (el) => el.href),
     'https://admin.shopify.com/store/fixture/apps/judgeme/settings',
@@ -299,18 +359,20 @@ try {
   assert.ok(!gallery.href.includes('%'));
   assert.equal(gallery.searchParams.get('url'), originalA.split('?')[0]);
   assert.equal(judge[1].picture_urls, originalB);
-  assert.match(await panel.$eval('#task-note', (el) => el.textContent), /47 条评论、2 个图片链接/);
+  assert.ok(
+    (await note()).text.endsWith(
+      reportText(LOCALE, { count: 47, photos: 2, filtered: 0, skipped: { noBody: 45 } }),
+    ),
+    (await note()).text,
+  );
   await changeCheck('#photos-only');
   await changeCheck('input[name="rating"][value="1"]');
   await changeCheck('input[name="rating"][value="2"]');
-  assert.match(await panel.$eval('#matches', (e) => e.textContent), /预计导出 2 条/);
+  assert.equal(await textOf('#matches'), t('preview.count', { count: 2 }));
   assert.equal((await download()).length, 2);
   failImage = true;
   assert.equal((await download()).length, 1);
-  assert.match(
-    await panel.$eval('#task-note', (e) => e.textContent),
-    /跳过 1 条（没有可用图片 1 条）/,
-  );
+  assert.ok((await note()).text.includes(skipSummary(LOCALE, { noUsableImage: 1 })), (await note()).text);
   await chooseFormat('okendo');
   assert.equal((await download()).length, 1);
   await chooseFormat('generic');
@@ -318,7 +380,7 @@ try {
   await changeCheck('#all-stars');
   await changeCheck('input[name="rating"][value="4"]');
   assert.equal(await panel.$eval('#export', (e) => e.disabled), true);
-  assert.match(await panel.$eval('#matches', (e) => e.textContent), /预计导出 0 条/);
+  assert.equal(await textOf('#matches'), t('preview.count', { count: 0 }));
   assert.equal(supplied.length, totalRequests);
   failImage = false;
   await clearBatch();
@@ -333,8 +395,10 @@ try {
   await press('export');
   await panel.waitForFunction(
     () =>
-      document.querySelector('#phase').textContent === '采集完成' &&
-      /未完成/.test(document.querySelector('#task-note').textContent),
+      document.querySelector('#phase').dataset.phase === 'ready' &&
+      ['note.downloadIncomplete', 'note.exportFailed'].includes(
+        document.querySelector('#task-note').dataset.msg,
+      ),
     { polling: 100 },
   );
   await assertReady();
@@ -345,14 +409,17 @@ try {
     window.challengePage = 5;
   });
   await press('start');
-  await phase('采集已暂停');
-  assert.equal(await panel.$eval('#progress-label', (e) => e.textContent), '已采集 20 / 92 条');
+  await phase('paused');
+  assert.equal(await textOf('#progress-label'), t('progress.collected', { count: 20, total: 92 }));
   await shopPage.$eval('#captcha_container', (el) => el.remove());
   reordered = true;
   const beforeRescan = supplied.length;
   await press('resume');
   await assertReady();
-  assert.match(await panel.$eval('#restart-note', (e) => e.textContent), /第 4 页/);
+  assert.deepEqual(await note('restart-note'), {
+    key: 'error.checkpointChanged',
+    text: t('note.restartReason', { reason: t('error.checkpointChanged', { page: 4 }) }),
+  });
   assert.equal(supplied[beforeRescan], 4);
   assert.deepEqual(
     supplied.slice(-19),
@@ -367,7 +434,8 @@ try {
     releaseMedia = resolve;
   });
   await press('export');
-  await phase('正在检查图片');
+  await phase('checking');
+  assert.equal(await textOf('#phase'), t('phase.checkingMedia'));
   await shopPage.goto(nextShop);
   await panel.waitForFunction(
     (id) => document.querySelector('#replace-info').textContent.includes(id),
@@ -412,7 +480,7 @@ try {
     });
   });
   await press('export');
-  await phase('正在下载');
+  await phase('downloading');
   await clearBatch();
   await backend.evaluate(async () => {
     self.releaseTestDownload();

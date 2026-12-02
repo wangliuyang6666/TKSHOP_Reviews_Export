@@ -47,7 +47,7 @@ test('stable versions use numeric Chrome components and user confirmation is ide
   assert.equal(state.pending!.stage, 'writing');
   assert.throws(() => confirmUpdate(state, '0.4.0'));
   for (const phase of ['checking', 'collecting', 'downloading']) assert.ok(waitReason(phase));
-  for (const phase of ['ready', 'paused', undefined]) assert.equal(waitReason(phase), '');
+  for (const phase of ['ready', 'paused', undefined]) assert.equal(waitReason(phase), null);
 });
 test('signatures bind product, version and exact archive; invalid ZIP entries are rejected', async () => {
   const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
@@ -74,7 +74,7 @@ test('signatures bind product, version and exact archive; invalid ZIP entries ar
   assert.deepEqual(Object.keys((await verifiedFiles(zip, metadata)).files), Object.keys(files));
   const damaged = zip.slice();
   damaged[10] ^= 1;
-  await assert.rejects(verifiedFiles(damaged, metadata), /SHA-256/);
+  await assert.rejects(verifiedFiles(damaged, metadata), /update\.error\.digest/);
   for (const bad of [
     '../outside',
     prefix + '../escape',
@@ -135,7 +135,7 @@ test('only the loaded directory passes the marker check; probes are removed', as
     duplicate = directory(files);
   const read = async (name: string) => new TextDecoder().decode(first.disk.get(name));
   await verifyDirectory(first.root, read);
-  await assert.rejects(verifyDirectory(duplicate.root, read), /当前加载/);
+  await assert.rejects(verifyDirectory(duplicate.root, read), /update\.error\.notLoadedFolder/);
   assert.equal(first.disk.size, Object.keys(files).length);
   assert.equal(duplicate.disk.size, first.disk.size);
 });

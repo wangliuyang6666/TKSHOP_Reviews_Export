@@ -1,4 +1,5 @@
 import { invalidFields, isDate, isRating, type Review, type Source, type Target } from './core.ts';
+import { fail, type MessageKey } from './message.ts';
 
 export type ImageFormat = 'jpeg' | 'png' | 'webp' | 'heic';
 export interface MediaPolicy {
@@ -16,6 +17,7 @@ export interface ExportReport {
   count: number;
   photos: number;
   filtered: number;
+  // Keyed by a skip code (see skipReason). The panel turns codes into text.
   skipped: Record<string, number>;
 }
 export interface ExportRow {
@@ -23,12 +25,13 @@ export interface ExportRow {
   images: string[];
 }
 export interface ExportAdapter {
-  label: string;
+  label: MessageKey;
   needsTarget: boolean;
   media: MediaPolicy | null;
   bom?: boolean;
-  importNote?: string;
+  importNote?: MessageKey;
   settingsUrl?: (target: Target) => string;
+  // A code: noBody, bodyTooLong, invalidRating, or missing:<field>+<field>.
   skipReason(review: Review): string | undefined;
   headers(rows: ExportRow[]): string[];
   cells(row: ExportRow, source: Source, target: Target | undefined, headers: string[]): string[];
@@ -40,7 +43,7 @@ function spreadsheetText(value: string) {
 }
 
 const generic: ExportAdapter = {
-  label: '通用分析 CSV',
+  label: 'format.generic.label',
   needsTarget: false,
   media: null,
   bom: true,
@@ -94,13 +97,13 @@ export const OKENDO_HEADERS = [
   'status',
 ];
 const okendo: ExportAdapter = {
-  label: 'Okendo CSV',
+  label: 'format.okendo.label',
   needsTarget: true,
   media: { maxImages: Infinity, directFormats: ['jpeg', 'png', 'heic'] },
   skipReason(r) {
     const missing = invalidFields(r);
-    if (missing.length) return '缺少有效的' + missing.join('、');
-    if (!r.body.trim()) return '缺少正文';
+    if (missing.length) return 'missing:' + missing.join('+');
+    if (!r.body.trim()) return 'noBody';
   },
   headers: (rows) =>
     rows.some(({ review }) => review.incentivized)
@@ -133,16 +136,15 @@ const okendo: ExportAdapter = {
 };
 
 const judgeme: ExportAdapter = {
-  label: 'Judge.me CSV',
-  importNote:
-    '要先审核，请在 Judge.me 的「发布与审核 → 自动发布条件」选择「手动审核所有新收到的评论」。导入后会显示「已隐藏」，可手动发布。启用自动发布时，符合店铺条件的评论会直接发布。附图由后台抓取，请在导入至少 15 分钟后核对。',
+  label: 'format.judgeme.label',
+  importNote: 'format.judgeme.note',
   settingsUrl: ({ shop }) => 'https://admin.shopify.com/store/' + shop + '/apps/judgeme/settings',
   needsTarget: true,
   media: { maxImages: 5, directFormats: ['jpeg', 'png'], verifyGalleryUrl: true },
   skipReason(r) {
-    if (!r.body.trim()) return '缺少正文';
-    if (Array.from(r.body).length > 5000) return '正文超过 5,000 字符';
-    if (!isRating(r.rating)) return '缺少有效的星级';
+    if (!r.body.trim()) return 'noBody';
+    if (Array.from(r.body).length > 5000) return 'bodyTooLong';
+    if (!isRating(r.rating)) return 'invalidRating';
   },
   headers: () => [
     'title',
@@ -191,7 +193,7 @@ export function validateOptions(options: ExportOptions | undefined): ExportOptio
     !Array.isArray(options.ratings) ||
     !options.ratings.every(isRating)
   ) {
-    throw new Error('导出格式或筛选条件无效。');
+    throw fail('error.invalidOptions');
   }
   return {
     format: options.format,
@@ -226,14 +228,9 @@ function csvLine(cells: string[]) {
     .join(',');
 }
 export function serialize(format: ExportAdapter, rows: ExportRow[], source: Source, target?: Target) {
-  if (format.needsTarget && !target) throw new Error('请先填写 Shopify 目标商品。');
+  if (format.needsTarget && !target) throw fail('error.targetRequired');
   const headers = format.headers(rows);
   const lines = [csvLine(headers)];
   for (const row of rows) lines.push(csvLine(format.cells(row, source, target, headers)));
   return (format.bom ? '\uFEFF' : '') + lines.join('\r\n') + '\r\n';
-}
-export function skipSummary(skipped: Record<string, number>) {
-  return Object.entries(skipped)
-    .map(([reason, count]) => reason + ' ' + count + ' 条')
-    .join('、');
 }

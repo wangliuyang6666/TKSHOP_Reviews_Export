@@ -65,7 +65,7 @@ test('the same 92 reviews yield 92/47/47 rows and format-specific headers', asyn
   const okendo = await write(rows, defaultOptions('okendo'));
   const judge = await write(rows, defaultOptions('judgeme'));
   assert.equal(okendo.report.count, 47);
-  assert.deepEqual(judge.report, { count: 47, photos: 2, filtered: 0, skipped: { 缺少正文: 45 } });
+  assert.deepEqual(judge.report, { count: 47, photos: 2, filtered: 0, skipped: { noBody: 45 } });
   assert.deepEqual(Object.keys(judge.records[0]), [
     'title',
     'body',
@@ -86,7 +86,7 @@ test('the same 92 reviews yield 92/47/47 rows and format-specific headers', asyn
   );
   await assert.rejects(
     prepareExport(rows, source, undefined, defaultOptions('judgeme'), new Set()),
-    /Shopify/,
+    /error\.targetRequired/,
   );
 });
 test('preview and exports intersect stars with buyer images; only the candidates trigger media reads', async () => {
@@ -103,7 +103,7 @@ test('preview and exports intersect stars with buyer images; only the candidates
     assert.equal(broken.report.count, format === 'generic' ? 2 : 1);
     assert.equal(broken.report.photos, broken.report.count);
     assert.equal(broken.report.filtered, 90);
-    assert.equal(broken.report.skipped['没有可用图片'] ?? 0, format === 'generic' ? 0 : 1);
+    assert.equal(broken.report.skipped.noUsableImage ?? 0, format === 'generic' ? 0 : 1);
     assert.equal(seen.size, format === 'generic' ? 0 : 2);
     const none = await write(rows, { ...opts, ratings: [4, 5] }, () => {
       throw Error('Unexpected image request');
@@ -149,9 +149,9 @@ test('incomplete, image-only and long reviews have independent eligibility and d
     defaultOptions('judgeme'),
   );
   assert.deepEqual(judge.report.skipped, {
-    缺少正文: 1,
-    '正文超过 5,000 字符': 1,
-    缺少有效的星级: 1,
+    noBody: 1,
+    bodyTooLong: 1,
+    invalidRating: 1,
   });
   assert.equal(judge.records.length, 2);
   assert.equal(judge.records[0].reviewer_name, '');
@@ -225,12 +225,12 @@ test('Judge.me verifies gallery URL escaping and preserves signed originals', as
   changed = true;
   const broken = await write([review], options, fetcher);
   assert.equal(broken.report.count, 0);
-  assert.equal(broken.report.skipped['没有可用图片'], 1);
+  assert.equal(broken.report.skipped.noUsableImage, 1);
   const retry = await prepareExport([review], source, target, defaultOptions('judgeme'), new Set(), {
     fetcher,
   });
   assert.ok('issues' in retry);
-  assert.match(retry.issues[0].reason, /大图链接重新编码/);
+  assert.equal(retry.issues[0].cause?.key, 'media.galleryMismatch');
   const okendo = await write([review], defaultOptions('okendo'), fetcher);
   assert.equal(new URL(okendo.records[0].imageUrls).searchParams.get('url'), originalA);
 });
@@ -264,7 +264,18 @@ test('an old checkpoint keeps its mapping, rows and media choices; replacement r
   });
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction('job', 'readwrite');
-    tx.objectStore('job').put({ ...old, phase: 'paused', target, omit: [rows[0].id] }, 'active');
+    // Releases up to 0.3.0 stored the wording of notes instead of message keys.
+    tx.objectStore('job').put(
+      {
+        ...old,
+        phase: 'paused',
+        target,
+        omit: [rows[0].id],
+        note: '已暂停，可以在原商品页继续。',
+        restartReason: '评论总数已变化，需要重新核对。',
+      },
+      'active',
+    );
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
@@ -275,6 +286,16 @@ test('an old checkpoint keeps its mapping, rows and media choices; replacement r
   assert.equal(legacy.page, 1);
   assert.deepEqual(legacy.lastIds, checkpoint.lastIds);
   assert.deepEqual(legacy.omit, [rows[0].id]);
+  assert.equal(legacy.note, '');
+  assert.deepEqual(legacy.notice, {
+    tone: 'info',
+    text: { key: 'legacy.text', params: { text: '已暂停，可以在原商品页继续。' } },
+  });
+  assert.deepEqual(legacy.restart, {
+    key: 'legacy.text',
+    params: { text: '评论总数已变化，需要重新核对。' },
+  });
+  assert.equal('restartReason' in legacy, false);
   assert.equal((await allReviews(legacy.id)).length, 5);
   await assert.rejects(startJob(2, { ...source, id: '2' }, 'stale'));
   const { job: next, previous } = await startJob(2, { ...source, id: '2' }, legacy.id);

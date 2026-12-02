@@ -1,77 +1,82 @@
 <!doctype html>
-<html lang="zh-CN">
+<html>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>TikTok Shop 评论导出</title>
+    <title data-i18n="app.title"></title>
     <link rel="stylesheet" href="/src/panel.css" />
   </head>
   <body>
     <main>
       <header>
         <img id="brand-icon" width="35" height="35" alt="" />
-        <h1>TikTok Shop 评论导出</h1>
+        <h1 data-i18n="app.title"></h1>
       </header>
-      <section class="update-box" aria-label="扩展更新">
-        <div class="section-head"><strong id="update-version"></strong><button class="quiet" id="update-settings" type="button">设置更新目录</button></div>
+      <section class="update-box" data-i18n-aria-label="update.sectionLabel">
+        <div class="section-head"><strong id="update-version"></strong><button class="quiet" id="update-settings" type="button"></button></div>
         <p id="update-note" class="hint" role="status"></p>
-        <button id="update-now" class="primary" type="button" hidden>立即更新</button>
+        <button id="update-now" class="primary" type="button" hidden></button>
+        <select id="language" data-i18n-aria-label="language.label">
+          <option value="auto" data-i18n="language.auto"></option>
+          <option value="zh-CN" data-i18n="language.zhCN"></option>
+          <option value="en" data-i18n="language.en"></option>
+        </select>
       </section>
       <div id="error" class="error" role="alert" hidden></div>
       <section aria-labelledby="source-label">
-        <h2 id="source-label">来源商品</h2>
+        <h2 id="source-label" data-i18n="source.heading"></h2>
         <div class="source-box">
-          <strong id="source-title">正在读取当前标签页…</strong><small id="source-id"></small>
+          <strong id="source-title" data-i18n="source.reading"></strong><small id="source-id"></small>
         </div>
       </section>
       <form id="start-form">
         <p id="replace-info" class="hint" hidden></p>
-        <button id="start" class="primary" type="submit" disabled>开始采集</button>
+        <button id="start" class="primary" type="submit" disabled data-i18n="start.button"></button>
       </form>
       <div id="task" hidden>
         <section aria-labelledby="phase">
           <div class="section-head">
-            <h2 id="phase">采集进度</h2>
+            <h2 id="phase" data-i18n="progress.heading"></h2>
             <span id="page-no"></span>
           </div>
-          <progress id="meter" aria-label="已采集的评论"></progress>
+          <progress id="meter" data-i18n-aria-label="progress.meterLabel"></progress>
           <p id="progress-label" class="hint" role="status"></p>
           <p id="source-photos" class="hint" hidden></p>
         </section>
         <p id="restart-note" class="hint" hidden></p>
-        <form id="export-form" aria-label="导出设置" hidden>
+        <form id="export-form" data-i18n-aria-label="export.formLabel" hidden>
           <fieldset id="settings">
-            <legend>导出设置</legend>
-            <label for="format">CSV 格式</label>
+            <legend data-i18n="export.formLabel"></legend>
+            <label for="format" data-i18n="export.format"></label>
             <select id="format" name="format" aria-describedby="format-note"></select>
             <p id="format-note" class="note format-note" hidden></p>
             <div id="target-block" hidden>
-              <label for="target">Shopify 目标商品</label>
+              <label for="target" data-i18n="export.target"></label>
               <input
                 id="target"
                 name="target"
                 type="url"
-                placeholder="粘贴 Shopify 后台商品链接"
+                data-i18n-placeholder="export.targetPlaceholder"
                 autocomplete="off"
                 spellcheck="false"
                 aria-describedby="target-info"
               />
               <p id="target-info" class="hint"></p>
-              <a id="moderation-settings" target="_blank" rel="noopener noreferrer" hidden>打开目标店铺的审核设置</a>
+              <a id="moderation-settings" target="_blank" rel="noopener noreferrer" hidden data-i18n="export.moderation"></a>
             </div>
             <fieldset class="stars">
-              <legend>星级</legend>
+              <legend data-i18n="export.stars"></legend>
               <div id="ratings">
-                <label><input type="checkbox" id="all-stars" checked />不限</label>
-                <label><input type="checkbox" name="rating" value="1" />1 星</label>
-                <label><input type="checkbox" name="rating" value="2" />2 星</label>
-                <label><input type="checkbox" name="rating" value="3" />3 星</label>
-                <label><input type="checkbox" name="rating" value="4" />4 星</label>
-                <label><input type="checkbox" name="rating" value="5" />5 星</label>
+                <label><input type="checkbox" id="all-stars" checked /><span data-i18n="export.anyStar"></span></label>
+                <label><input type="checkbox" name="rating" value="1" /><span></span></label>
+                <label><input type="checkbox" name="rating" value="2" /><span></span></label>
+                <label><input type="checkbox" name="rating" value="3" /><span></span></label>
+                <label><input type="checkbox" name="rating" value="4" /><span></span></label>
+                <label><input type="checkbox" name="rating" value="5" /><span></span></label>
               </div>
             </fieldset>
             <label class="photo-choice"
-              ><input type="checkbox" id="photos-only" name="photosOnly" />仅带买家图片的评论</label
+              ><input type="checkbox" id="photos-only" name="photosOnly" /><span data-i18n="export.photosOnly"></span></label
             >
           </fieldset>
           <div id="preview" class="preview" role="status">
@@ -79,30 +84,30 @@
             <p id="skipped" class="hint" hidden></p>
           </div>
           <details id="invalid-details" hidden>
-            <summary>查看缺少必填字段的评论</summary>
+            <summary data-i18n="export.invalidSummary"></summary>
             <ul id="invalid-list"></ul>
           </details>
           <section id="issues-box" hidden>
-            <h2>需要处理的图片</h2>
+            <h2 data-i18n="export.issuesHeading"></h2>
             <div id="issues"></div>
           </section>
-          <button id="export" class="primary" type="submit" disabled>导出 CSV</button>
+          <button id="export" class="primary" type="submit" disabled></button>
         </form>
         <p id="task-note" class="note" role="status" hidden></p>
-        <button id="resume" class="primary" hidden>继续采集</button>
+        <button id="resume" class="primary" hidden data-i18n="action.resume"></button>
         <div class="actions">
-          <button id="pause" class="secondary" hidden>暂停采集</button>
-          <button id="discard" class="quiet">清除本批数据</button>
+          <button id="pause" class="secondary" hidden data-i18n="action.pause"></button>
+          <button id="discard" class="quiet" data-i18n="action.discard"></button>
         </div>
       </div>
     </main>
     <dialog id="confirm" aria-labelledby="confirm-title">
       <form method="dialog">
-        <h2 id="confirm-title">清除本批数据？</h2>
-        <p>正在进行的操作将停止，已采集的临时记录将清除。</p>
+        <h2 id="confirm-title" data-i18n="confirm.title"></h2>
+        <p data-i18n="confirm.body"></p>
         <div class="actions">
-          <button value="cancel" class="secondary" autofocus>保留数据</button>
-          <button value="discard" class="danger">清除数据</button>
+          <button value="cancel" class="secondary" autofocus data-i18n="confirm.keep"></button>
+          <button value="discard" class="danger" data-i18n="confirm.discard"></button>
         </div>
       </form>
     </dialog>

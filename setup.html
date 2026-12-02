@@ -1,18 +1,18 @@
 <!doctype html>
-<html lang="zh-CN">
+<html>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>设置更新目录 · TikTok Shop 评论导出</title>
+    <title data-i18n="setup.pageTitle"></title>
     <link rel="stylesheet" href="/src/panel.css" />
   </head>
   <body>
     <main>
-      <header><h1>设置更新目录</h1></header>
-      <p>请选择在 Chrome「加载已解压的扩展程序」时使用的文件夹。打开它就能看到 manifest.json。</p>
+      <header><h1 data-i18n="setup.title"></h1></header>
+      <p data-i18n="setup.intro"></p>
       <p class="hint" id="folder-status" role="status"></p>
-      <button class="primary" id="choose-folder" type="button">选择安装文件夹</button>
-      <button class="secondary" id="restore-permission" type="button" hidden>恢复写入权限</button>
+      <button class="primary" id="choose-folder" type="button" data-i18n="setup.choose"></button>
+      <button class="secondary" id="restore-permission" type="button" hidden data-i18n="setup.restore"></button>
     </main>
     <script type="module" src="/src/update-setup.ts"></script>
   </body>

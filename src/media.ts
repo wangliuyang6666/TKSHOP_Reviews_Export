@@ -1,4 +1,5 @@
-import { problem, type MediaIssue, type Review } from './core.ts';
+import type { MediaIssue, Review } from './core.ts';
+import { fail, toMsg, type Msg } from './message.ts';
 import type { ImageFormat, MediaPolicy } from './formats.ts';
 
 const imageHosts = [
@@ -21,7 +22,7 @@ function imageUrl(value: string) {
       imageHosts.some((h) => u.hostname === h || u.hostname.endsWith('.' + h))
     )
   ) {
-    throw new Error('该图片地址超出扩展可匿名检查的媒体域名。');
+    throw fail('media.hostNotAllowed');
   }
   // Both app templates separate attachments with a literal comma. Verify the encoded URL we will actually export.
   return u.href.replaceAll(',', '%2C');
@@ -54,7 +55,7 @@ async function check(url: string, fetcher: Fetcher, signal?: AbortSignal) {
     cache: 'no-store',
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
-  if (!res.ok || res.status === 206) throw new Error('匿名读取返回 HTTP ' + res.status + '。');
+  if (!res.ok || res.status === 206) throw fail('media.http', { status: res.status });
   const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
   const blob = await res.blob();
   const format = imageFormat(new Uint8Array(await blob.slice(0, 160).arrayBuffer()));
@@ -68,13 +69,13 @@ async function check(url: string, fetcher: Fetcher, signal?: AbortSignal) {
     !format ||
     (type && type !== 'application/octet-stream' && !compatible[format].includes(type))
   )
-    throw new Error('文件格式或响应类型不是受支持的买家图片。');
+    throw fail('media.unsupported');
   if (format !== 'heic' && typeof createImageBitmap === 'function') {
     try {
       const bitmap = await createImageBitmap(blob, { resizeWidth: 1, resizeHeight: 1 });
       bitmap.close();
     } catch {
-      throw new Error('图片文件未能完整解码，请重试或选择该条仅导正文。');
+      throw fail('media.undecodable');
     }
   }
   return { format, blob };
@@ -136,7 +137,7 @@ export async function resolveImage(
     }
     url = converted.href;
     output = await check(url, fetcher, signal);
-    if (output.format !== 'jpeg') throw new Error('转换服务没有返回 JPEG。');
+    if (output.format !== 'jpeg') throw fail('media.notJpeg');
   }
 
   // Judge.me's gallery re-escapes each percent sign in the imported picture URL.
@@ -145,7 +146,7 @@ export async function resolveImage(
     url.includes('%') &&
     !(await sameImageAt(url.replaceAll('%', '%25'), output, fetcher, signal))
   ) {
-    throw new Error('Judge.me 大图链接重新编码后无法读取同一张图片。');
+    throw fail('media.galleryMismatch');
   }
   return url;
 }
@@ -158,7 +159,7 @@ export async function inspectImages(
   const candidates = rows.filter((r) => !omit.has(r.id));
   const urls = [...new Set(candidates.flatMap((r) => r.images))];
   const resolved = new Map<string, string>(),
-    errors = new Map<string, string>();
+    errors = new Map<string, Msg>();
   let next = 0,
     done = 0;
   async function worker() {
@@ -169,7 +170,7 @@ export async function inspectImages(
         resolved.set(src, await resolveImage(src, policy, services));
       } catch (e) {
         services.signal?.throwIfAborted();
-        errors.set(src, problem(e));
+        errors.set(src, toMsg(e));
       }
       services.progress?.(++done, urls.length);
     }
@@ -193,7 +194,8 @@ export async function inspectImages(
         name: r.name,
         date: r.date,
         images: failed,
-        reason: errors.get(r.images[failed[0] - 1])!,
+        reason: '',
+        cause: errors.get(r.images[failed[0] - 1])!,
       });
     }
   }

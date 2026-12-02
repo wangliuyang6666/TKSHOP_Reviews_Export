@@ -1,5 +1,6 @@
 import { currentJob } from './storage.ts';
 import { problem } from './core.ts';
+import { fail, msg, toMsg, type Msg } from './message.ts';
 import { newer } from './update-package.ts';
 import { downloadRelease, latestVersion, ReleaseNetworkError } from './update-network.ts';
 import { installFiles, readInstalledMarker, verifyDirectory } from './update-install.ts';
@@ -52,6 +53,7 @@ async function check() {
         s.nextCheck = Date.now() + 360 * minute;
         s.failures = 0;
         delete s.checkError;
+        delete s.checkProblem;
       });
     } catch (e) {
       await changeState((s) => {
@@ -60,16 +62,17 @@ async function check() {
           Date.now() + Math.min(360, 5 * 2 ** (s.failures - 1)) * minute,
           e instanceof ReleaseNetworkError ? e.retryAt : 0,
         );
-        s.checkError = problem(e) + ' 稍后自动检查。';
+        delete s.checkError;
+        s.checkProblem = msg('update.note.checkFailed', { cause: toMsg(e) });
       });
     }
     await chrome.alarms.create(checkAlarm, { when: (await updateState()).nextCheck! });
     await present();
   });
 }
-async function mark(version: string, stage: Pending['stage'], note: string, retryAt?: number) {
+async function mark(version: string, stage: Pending['stage'], notice: Msg, retryAt?: number) {
   await changeState((s) => {
-    if (s.pending?.version === version) s.pending = { version, stage, note, retryAt };
+    if (s.pending?.version === version) s.pending = { version, stage, notice, retryAt };
   });
   notify();
 }
@@ -102,16 +105,16 @@ async function apply() {
     try {
       const reason = waitReason((await currentJob())?.phase);
       if (reason) {
-        if (reason !== pending.note) await mark(version, 'queued', reason);
+        if (reason.key !== pending.notice?.key) await mark(version, 'queued', reason);
         return;
       }
       const folder = await stored<Folder>('folder');
       if (!folder || (await folder.queryPermission(readwrite)) !== 'granted') {
-        await mark(version, 'permission', '请在设置中授权原安装目录，授权后将继续更新。');
+        await mark(version, 'permission', msg('update.note.needsFolder'));
         return;
       }
       await verifyDirectory(folder, readInstalledMarker);
-      await mark(version, 'writing', '正在下载并验证 v' + version + '。');
+      await mark(version, 'writing', msg('update.note.downloading', { version }));
       const { files, manifest } = await downloadRelease(version);
       const chromeVersion = navigator.userAgent.match(/(?:Headless)?Chrome\/([\d.]+)/)?.[1];
       if (
@@ -122,33 +125,33 @@ async function apply() {
           manifest.minimum_chrome_version,
         ) < 0
       )
-        throw new Error('请先升级 Chrome，再重试此版本。');
+        throw fail('update.error.chromeTooOld');
       await installFiles(
         folder,
         files,
         current,
         async (oldManifest) => {
           await saveValue('previous-manifest', { version: current, manifest: oldManifest });
-          await mark(version, 'switching', '已核验新版文件，正在切换版本。');
+          await mark(version, 'switching', msg('update.note.switching'));
         },
-        (done, total) => mark(version, 'writing', '已核验 ' + done + ' / ' + total + ' 个文件。'),
+        (done, total) => mark(version, 'writing', msg('update.note.verified', { done, total })),
       );
-      await mark(version, 'switching', '正在重载扩展。');
+      await mark(version, 'switching', msg('update.note.reloading'));
       chrome.runtime.reload();
     } catch (e) {
       if (e instanceof ReleaseNetworkError) {
         await mark(
           version,
           'queued',
-          problem(e) + ' 将自动重试。',
+          msg('update.note.willRetry', { cause: e.msg }),
           Math.max(Date.now() + 5 * minute, e.retryAt),
         );
       } else if (
         e instanceof DOMException &&
         (e.name === 'NotAllowedError' || e.name === 'NotFoundError')
       ) {
-        await mark(version, 'permission', '请重新选择原安装目录并授权。');
-      } else await mark(version, 'failed', problem(e));
+        await mark(version, 'permission', msg('update.note.reselectFolder'));
+      } else await mark(version, 'failed', toMsg(e));
     }
   });
 }
@@ -162,9 +165,9 @@ export function wakeUpdate() {
 }
 export async function guardTask<T>(action: () => Promise<T>) {
   return navigator.locks.request(taskLock, { mode: 'shared', ifAvailable: true }, async (lock) => {
-    if (!lock) throw new Error('正在更新扩展，请稍后重试。');
+    if (!lock) throw fail('update.error.updating');
     if ((await updateState()).pending?.stage === 'switching')
-      throw new Error('正在切换扩展版本，请稍后重试。');
+      throw fail('update.error.switching');
     return action();
   });
 }
@@ -176,7 +179,7 @@ async function command(action: string, version?: string) {
   if (action === 'confirm') {
     await changeState((s) => {
       if (!version || !newer(version, current) || version !== (s.pending?.version ?? s.latest))
-        throw new Error('可用版本已改变，请重新核对。');
+        throw fail('update.error.versionChanged');
       confirmUpdate(s, version);
     });
     await chrome.alarms.create(applyAlarm, { periodInMinutes: 1 });
@@ -213,7 +216,7 @@ export function enableUpdates() {
       return;
     void command(msg.action, msg.version).then(
       (data) => respond({ ok: true, ...data }),
-      (e) => respond({ ok: false, error: problem(e) }),
+      (e) => respond({ ok: false, error: toMsg(e) }),
     );
     return true;
   });

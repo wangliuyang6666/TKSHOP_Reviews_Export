@@ -8,6 +8,7 @@ import {
   type ExportRow,
 } from './formats.ts';
 import { inspectImages, type MediaServices } from './media.ts';
+import { fail } from './message.ts';
 
 type ExportResult = { issues: MediaIssue[] } | { csv: string; report: ExportReport };
 
@@ -20,7 +21,7 @@ export async function prepareExport(
   services: MediaServices = {},
 ): Promise<ExportResult> {
   const format = formats[options.format];
-  if (format.needsTarget && !target) throw new Error('请先填写 Shopify 目标商品。');
+  if (format.needsTarget && !target) throw fail('error.targetRequired');
   const selection = selectReviews(reviews, options);
   const report: ExportReport = {
     count: 0,
@@ -45,7 +46,7 @@ export async function prepareExport(
       ? (images.get(review.id) ?? [])
       : review.images.filter((url) => url.trim());
     if (options.photosOnly && !links.length) {
-      report.skipped['没有可用图片'] = (report.skipped['没有可用图片'] ?? 0) + 1;
+      report.skipped.noUsableImage = (report.skipped.noUsableImage ?? 0) + 1;
       continue;
     }
     rows.push({ review, images: links });

@@ -1,4 +1,5 @@
 import type { ExportOptions, ExportReport } from './formats.ts';
+import { fail, msg, Problem, type Msg, type Tone } from './message.ts';
 
 export interface Source {
   id: string;
@@ -40,7 +41,14 @@ export interface MediaIssue {
   name: string;
   date: string;
   images: number[];
+  // Releases up to 0.3.0 stored rendered text here. Newer ones store `cause`.
   reason: string;
+  cause?: Msg;
+}
+export interface Notice {
+  tone: Tone;
+  text: Msg;
+  report?: ExportReport;
 }
 export interface Job {
   id: string;
@@ -56,12 +64,15 @@ export interface Job {
   count: number;
   lastIds: string[];
   counts: Counts;
+  // Always '' since 0.4.0. storage.ts turns text left by older releases into `notice`.
   note: string;
+  notice?: Notice;
   issues: MediaIssue[];
   omit: string[];
   blobUrl?: string;
   downloadId?: number;
   restartReason?: string;
+  restart?: Msg;
 }
 export const emptyCounts = (): Counts => ({ eligible: 0, ratingsOnly: 0, invalid: 0, photos: 0 });
 export const problem = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -86,7 +97,7 @@ export function parseTarget(value: string): Target {
   } catch {
     /* Show one operator-friendly error for invalid input. */
   }
-  throw new Error('请粘贴 Shopify 后台单个商品的完整链接。');
+  throw fail('error.targetLink');
 }
 export function reviewClass(r: Review): 'eligible' | 'ratingsOnly' | 'invalid' {
   if (invalidFields(r).length) return 'invalid';
@@ -95,11 +106,12 @@ export function reviewClass(r: Review): 'eligible' | 'ratingsOnly' | 'invalid' {
 export function isRating(value: number | null): value is number {
   return value !== null && Number.isInteger(value) && value >= 1 && value <= 5;
 }
-export function invalidFields(r: Review): string[] {
-  const fields: string[] = [];
-  if (!r.name.trim()) fields.push('昵称');
-  if (!isRating(r.rating)) fields.push('评分');
-  if (!isDate(r.date)) fields.push('发布日期');
+export type FieldCode = 'name' | 'rating' | 'date' | 'body';
+export function invalidFields(r: Review): FieldCode[] {
+  const fields: FieldCode[] = [];
+  if (!r.name.trim()) fields.push('name');
+  if (!isRating(r.rating)) fields.push('rating');
+  if (!isDate(r.date)) fields.push('date');
   return fields;
 }
 export function isDate(value: string): boolean {
@@ -112,27 +124,27 @@ export function addCounts(counts: Counts, review: Review) {
   counts[type]++;
   counts.photos += review.images.length;
 }
-export class ChangedPage extends Error {}
+export class ChangedPage extends Problem {}
 export function advance(job: Job, page: ReviewPage, newRows: Review[]): Job {
   if (
     page.index !== job.page + 1 ||
     page.product !== job.source.id ||
     page.reviews.some((r) => r.product !== job.source.id)
   ) {
-    throw new Error('商品或页码与当前任务不一致，请回到原商品后继续。');
+    throw fail('error.pageMismatch');
   }
   if (!Number.isSafeInteger(page.total) || page.total < 0 || (page.more && !page.reviews.length)) {
-    throw new Error('网页没有返回有效的评论页，已保存进度。');
+    throw fail('error.invalidPage');
   }
   if (job.total !== null && page.total !== job.total)
-    throw new ChangedPage('评论总数已变化，需要重新核对。');
+    throw new ChangedPage(msg('error.totalChanged'));
   const count = job.count + newRows.length;
   if (
     count > page.total ||
     (!page.more && count !== page.total) ||
     (page.more && (count >= page.total || !newRows.length))
   ) {
-    throw new ChangedPage('分页有重复或缺口，尚未核对到全部评论。');
+    throw new ChangedPage(msg('error.paginationGap'));
   }
   const counts = { ...job.counts };
   for (const row of newRows) addCounts(counts, row);
@@ -145,5 +157,6 @@ export function advance(job: Job, page: ReviewPage, newRows: Review[]): Job {
     lastIds: page.reviews.map((r) => r.id),
     phase: page.more ? 'collecting' : 'ready',
     note: '',
+    notice: undefined,
   };
 }

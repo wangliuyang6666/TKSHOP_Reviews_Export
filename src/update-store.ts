@@ -1,3 +1,5 @@
+import { fail, msg, type Msg } from './message.ts';
+
 export type Folder = FileSystemDirectoryHandle & {
   queryPermission(d: { mode: 'readwrite' }): Promise<PermissionState>;
   requestPermission(d: { mode: 'readwrite' }): Promise<PermissionState>;
@@ -6,7 +8,9 @@ export const readwrite = { mode: 'readwrite' } as const;
 export interface Pending {
   version: string;
   stage: 'queued' | 'writing' | 'switching' | 'permission' | 'failed';
-  note: string;
+  // Releases up to 0.3.0 stored rendered text in `note`. Newer ones store `notice`.
+  note?: string;
+  notice?: Msg;
   retryAt?: number;
 }
 export interface UpdateState {
@@ -14,6 +18,7 @@ export interface UpdateState {
   nextCheck?: number;
   failures?: number;
   checkError?: string;
+  checkProblem?: Msg;
   pending?: Pending;
   installed?: string;
 }
@@ -79,19 +84,19 @@ export async function changeState(edit: (state: UpdateState) => void) {
 }
 export function confirmUpdate(state: UpdateState, version: string) {
   if (state.pending && state.pending.version !== version)
-    throw new Error('已有确认的更新正在处理。');
+    throw fail('update.error.otherPending');
   if (!state.pending || ['failed', 'permission'].includes(state.pending.stage))
-    state.pending = { version, stage: 'queued', note: '已确认更新，正在准备。' };
+    state.pending = { version, stage: 'queued', notice: msg('update.note.confirmed') };
 }
-export function waitReason(phase?: string) {
+export function waitReason(phase?: string): Msg | null {
   switch (phase) {
     case 'collecting':
-      return '采集完成或暂停后将自动更新。';
+      return msg('update.wait.collecting');
     case 'checking':
-      return '图片预检完成后将自动更新。';
+      return msg('update.wait.checking');
     case 'downloading':
-      return 'CSV 下载完成后将自动更新。';
+      return msg('update.wait.downloading');
     default:
-      return '';
+      return null;
   }
 }

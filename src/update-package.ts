@@ -1,4 +1,5 @@
 import { unzipSync } from 'fflate';
+import { fail } from './message.ts';
 
 export const repository = 'wangliuyang6666/TKSHOP_Reviews_Export';
 export const maxZipSize = 8 * 1024 * 1024;
@@ -56,7 +57,7 @@ export async function verifiedMetadata(
       Uint8Array.from(bytes),
     ))
   )
-    throw new Error('发布签名校验失败，原有版本已保留。');
+    throw fail('update.error.signature');
   const m = JSON.parse(textOf(bytes));
   if (
     !isVersion(version) ||
@@ -68,7 +69,7 @@ export async function verifiedMetadata(
     m.size > maxZipSize ||
     !/^[0-9a-f]{64}$/.test(m.sha256)
   )
-    throw new Error('签名清单与目标产品或版本不符。');
+    throw fail('update.error.metadata');
   return m;
 }
 
@@ -87,7 +88,7 @@ function safePath(name: string) {
 }
 export async function verifiedFiles(zip: Uint8Array, metadata: ReleaseMetadata) {
   if (zip.length !== metadata.size || (await digest(zip)) !== metadata.sha256)
-    throw new Error('安装包大小或 SHA-256 不符，原有版本已保留。');
+    throw fail('update.error.digest');
   const prefix = 'versions/' + metadata.version + '/';
   const seen = new Set<string>();
   let size = 0;
@@ -104,7 +105,7 @@ export async function verifiedFiles(zip: Uint8Array, metadata: ReleaseMetadata) 
         size > maxExpandedSize ||
         ![0, 8].includes(entry.compression)
       )
-        throw new Error('安装包含有不允许的文件路径或超过大小限制。');
+        throw fail('update.error.paths');
       seen.add(name.toLowerCase());
       return true;
     },
@@ -116,7 +117,7 @@ export async function verifiedFiles(zip: Uint8Array, metadata: ReleaseMetadata) 
     manifest.manifest_version !== 3 ||
     'key' in manifest
   )
-    throw new Error('扩展清单与已签名版本不符。');
+    throw fail('update.error.manifest');
   const paths = [
     manifest.background?.service_worker,
     manifest.side_panel?.default_path,
@@ -133,6 +134,6 @@ export async function verifiedFiles(zip: Uint8Array, metadata: ReleaseMetadata) 
       (path) => typeof path !== 'string' || !path.startsWith(prefix) || !Object.hasOwn(files, path),
     )
   )
-    throw new Error('安装包缺少扩展运行所需的文件。');
+    throw fail('update.error.missingFiles');
   return { files, manifest };
 }
