@@ -1,6 +1,6 @@
 {
   "name": "tkshop-reviews-exporter",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Chrome extension that exports TikTok Shop US product reviews to CSV for analysis, Okendo or Judge.me.",
   "private": true,
   "license": "MIT",
