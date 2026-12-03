@@ -16,6 +16,7 @@ const LOCALE = process.env.TKSHOP_TEST_LOCALE ?? 'zh-CN';
 assert.ok(locales.includes(LOCALE), 'Unknown TKSHOP_TEST_LOCALE ' + LOCALE);
 const t = createTranslator(LOCALE);
 let languageSaved = false;
+let installed = false;
 const extensionDir = resolve(process.env.TKSHOP_TEST_EXTENSION_DIR ?? 'dist');
 const manifest = JSON.parse(await readFile(join(extensionDir, 'manifest.json'), 'utf8'));
 if (!executablePath) throw new Error('Set CHROME_BIN to the Chrome for Testing executable.');
@@ -64,6 +65,13 @@ async function openChrome() {
   const first = await attachWorker(browser);
   await first.session.detach();
   extensionId = new URL(first.target.url()).hostname;
+  // A fresh install opens the setup page by itself. Close it first, or it can take the active
+  // tab away from the shop page after the panel has opened.
+  if (!installed) {
+    const opened = await browser.waitForTarget((t) => t.url().endsWith('/setup.html'));
+    await (await opened.page()).close();
+    installed = true;
+  }
   const canvasPage = await browser.newPage();
   const images = await canvasPage.evaluate(() => {
     const canvas = document.createElement('canvas');
