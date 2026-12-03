@@ -32,6 +32,41 @@ export async function verifyDirectory(
     await folder.removeEntry(name);
   }
 }
+const has = (folder: FileSystemDirectoryHandle, file: string) =>
+  folder.getFileHandle(file).then(
+    () => true,
+    () => false,
+  );
+type Listed = FileSystemDirectoryHandle & { values(): AsyncIterable<FileSystemHandle> };
+// The install folder is easy to miss by one level: the ZIP often unpacks into a wrapper
+// folder, and the folder itself holds only manifest.json and versions/. A choice one level
+// too high is corrected here. One that is too deep cannot be, because a handle has no
+// parent, so it is named instead.
+export async function installFolder<F extends FileSystemDirectoryHandle>(
+  chosen: F,
+  readMarker: (name: string) => Promise<string>,
+): Promise<F> {
+  if (await has(chosen, 'manifest.json')) {
+    await verifyDirectory(chosen, readMarker);
+    return chosen;
+  }
+  if (chosen.name === 'versions' || (await has(chosen, 'worker.js')))
+    throw fail('update.error.insideFolder', { name: chosen.name });
+  let seen = 0;
+  for await (const entry of (chosen as unknown as Listed).values()) {
+    if (entry.kind !== 'directory') continue;
+    if (++seen > 200) break;
+    const inner = entry as F;
+    if (!(await has(inner, 'manifest.json'))) continue;
+    try {
+      await verifyDirectory(inner, readMarker);
+      return inner;
+    } catch {
+      // Another extension, or a second copy of this one that Chrome does not load.
+    }
+  }
+  throw fail('update.error.noExtension', { name: chosen.name });
+}
 export const readInstalledMarker = async (name: string) => {
   const response = await fetch(chrome.runtime.getURL(name), { cache: 'no-store' }).catch(
     () => null,

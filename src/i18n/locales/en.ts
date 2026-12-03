@@ -261,6 +261,12 @@ export const en: Catalog = {
   'update.error.wrongFolder': 'Choose the folder this extension was loaded from.',
   'update.error.notLoadedFolder':
     'That folder is not the one Chrome loaded this extension from. Choose the original install folder.',
+  'update.error.insideFolder': (p) =>
+    '“' +
+    p.name +
+    '” is inside the install folder. Choose the folder around it, the one that shows manifest.json.',
+  'update.error.noExtension': (p) =>
+    'This extension is not in “' + p.name + '”. Choose the folder that shows manifest.json.',
   'update.error.versionMoved':
     'The version in the folder changed. Reload the extension and check the install folder.',
   'update.error.verifyWrite': 'A file did not verify after writing. Retry the update.',
@@ -268,18 +274,43 @@ export const en: Catalog = {
   'update.error.manifestWrite': 'The extension manifest could not be written. Retry the update.',
 
   'setup.pageTitle': 'Update folder · TikTok Shop Reviews Exporter',
-  'setup.title': 'Choose the folder Chrome loads this extension from',
+  'setup.title': 'Turn on one-click updates',
   'setup.intro':
-    'One-click updates write the new version into that folder, so the extension needs permission to edit it.',
-  'setup.step1':
-    'Click the button below and pick the folder you selected under “Load unpacked”. It contains manifest.json.',
-  'setup.step2': 'When Chrome asks, allow it to edit files in that folder.',
-  'setup.choose': 'Choose install folder',
-  'setup.restore': 'Restore write permission',
+    'Authorize the install folder once. After that, a new version installs in one click.',
+  'setup.step1.title': 'Open the install folder',
+  'setup.step1.body':
+    'Open the extension details page and click the path after “Loaded from”. Your computer opens the install folder.',
+  'setup.sample.label': 'Loaded from',
+  'setup.sample.path': '~/Documents/TKShopReviews',
+  'setup.sample.hint': 'Click this',
+  'setup.locate': 'Open extension details',
+  'setup.step2.title': 'Go up one level and drag the folder here',
+  'setup.step2.mac':
+    'Finder opens with manifest.json selected, inside the folder. Press ⌘↑ to go up one level. The install folder is now selected. Drag the whole folder here.',
+  'setup.step2.win':
+    'File Explorer opens with manifest.json selected, inside the folder. Press Alt+↑ to go up one level. The install folder is now selected. Drag the whole folder here.',
+  'setup.step2.other':
+    'The file manager opens with manifest.json selected, inside the folder. Go up one level, find that folder, and drag the whole folder here.',
+  'setup.tree.folder': 'Install folder',
+  'setup.tree.manifest': 'manifest.json',
+  'setup.tree.versions': 'versions',
+  'setup.tree.this': 'Drag this',
+  'setup.tree.notThis': 'Not this',
+  'setup.drop': 'Drop it anywhere on this page',
+  'setup.cantDrag': 'Can’t drag it?',
+  'setup.choose': 'Choose the folder instead',
+  'setup.restoreTitle': 'One more step: allow writing',
+  'setup.restore': 'Allow writing to this folder',
+  'setup.change': 'Use another folder',
+  'setup.doneTitle': 'One-click updates are on',
+  'setup.doneIntro': 'You can close this page and return to the side panel.',
   'setup.bound': (p) =>
-    '“' + p.name + '” is authorized. You can close this tab and return to the side panel.',
+    'New versions are installed into “' + p.name + '”. Do not move or delete this folder.',
   'setup.cancelled': 'No folder was chosen.',
   'setup.needsWrite': 'Write permission for the install folder is required.',
-  'setup.selected': (p) => '“' + p.name + '” is selected and writable.',
-  'setup.selectedNeedsWrite': (p) => '“' + p.name + '” is selected. Restore write permission.',
+  'setup.notFolder': 'That is a file. Go up one level and drag the whole install folder here.',
+  'setup.dropped': (p) =>
+    'Received “' + p.name + '”. When Chrome asks, allow it to edit files in the folder.',
+  'setup.selectedNeedsWrite': (p) =>
+    'Chrome withdrew write access to “' + p.name + '”. Allow it again to keep updating.',
 };

@@ -10,7 +10,7 @@ import {
   verifiedFiles,
   verifiedMetadata,
 } from '../src/update-package.ts';
-import { installFiles, verifyDirectory } from '../src/update-install.ts';
+import { installFiles, installFolder, verifyDirectory } from '../src/update-install.ts';
 import { confirmUpdate, waitReason, type UpdateState } from '../src/update-store.ts';
 
 const encode = (s: string) => new TextEncoder().encode(s);
@@ -96,6 +96,15 @@ function directory(initial: Record<string, Uint8Array>) {
   let failOn = '';
   function at(base: string): FileSystemDirectoryHandle {
     return {
+      kind: 'directory',
+      name: base.split('/').at(-2) ?? '',
+      values: async function* () {
+        const names = new Set<string>();
+        for (const path of disk.keys())
+          if (path.startsWith(base) && path.slice(base.length).includes('/'))
+            names.add(path.slice(base.length).split('/')[0]);
+        for (const name of names) yield at(base + name + '/');
+      },
       getDirectoryHandle: async (name: string) => at(base + name + '/'),
       removeEntry: async (name: string) => {
         disk.delete(base + name);
@@ -127,6 +136,7 @@ function directory(initial: Record<string, Uint8Array>) {
   }
   return {
     root: at(''),
+    at,
     disk,
     fail: (path: string) => {
       failOn = path;
@@ -141,6 +151,30 @@ test('only the loaded directory passes the marker check; probes are removed', as
   await assert.rejects(verifyDirectory(duplicate.root, read), /update\.error\.notLoadedFolder/);
   assert.equal(first.disk.size, Object.keys(files).length);
   assert.equal(duplicate.disk.size, first.disk.size);
+});
+test('a folder chosen one level too high is corrected, and one too deep is named', async () => {
+  const other = encode(JSON.stringify({ ...manifest, name: 'Another extension' }));
+  const outer = directory({
+    'notes.txt': encode('x'),
+    'other/manifest.json': other,
+    ...Object.fromEntries(
+      Object.entries(files).map(([path, bytes]) => ['unpacked/' + path, bytes]),
+    ),
+  });
+  const size = outer.disk.size;
+  const read = async (name: string) => new TextDecoder().decode(outer.disk.get('unpacked/' + name));
+  assert.equal((await installFolder(outer.root, read)).name, 'unpacked');
+  assert.equal((await installFolder(outer.at('unpacked/'), read)).name, 'unpacked');
+  for (const inside of ['unpacked/versions/', 'unpacked/' + prefix])
+    await assert.rejects(installFolder(outer.at(inside), read), /update\.error\.insideFolder/);
+  await assert.rejects(installFolder(outer.at('other/'), read), /update\.error\.wrongFolder/);
+  // A second copy that Chrome does not load is not accepted in place of the loaded one.
+  const copy = directory(
+    Object.fromEntries(Object.entries(files).map(([path, bytes]) => ['copy/' + path, bytes])),
+  );
+  await assert.rejects(installFolder(copy.root, read), /update\.error\.noExtension/);
+  assert.equal(outer.disk.size, size);
+  assert.equal(copy.disk.size, Object.keys(files).length);
 });
 test('interruption preserves active files and the old manifest until a verified retry commits', async () => {
   const old = JSON.stringify({ ...manifest, version: '0.3.0' });

@@ -135,8 +135,11 @@ async function open() {
       })
       .catch(() => {});
   });
+  const setupURL = 'chrome-extension://' + id + '/versions/' + base + '/setup.html';
+  // A fresh install of this build opens the setup page by itself.
+  if (!from && !setup) await browser.waitForTarget((t) => t.url() === setupURL, { timeout: 15000 });
   setup = await browser.newPage();
-  await setup.goto('chrome-extension://' + id + '/versions/' + base + '/setup.html');
+  await setup.goto(setupURL);
   await manager.close();
 }
 async function setWriteDecision(value) {
@@ -188,10 +191,33 @@ async function dbOp(page, dbName, op, data) {
     data,
   );
 }
+async function dropFolder() {
+  const cdp = await setup.target().createCDPSession();
+  const data = { items: [], files: [folder], dragOperationsMask: 1 };
+  for (const type of ['dragEnter', 'dragOver', 'drop'])
+    await cdp.send('Input.dispatchDragEvent', { type, x: 35, y: 45, data });
+}
 async function chooseDirectory() {
-  // WebDriver cannot drive the OS directory picker. Supply the same real disk handle
-  // Chrome issues for a user dropping this temporary folder. The production binding
-  // UI still requests access, verifies the marker, and persists the real handle.
+  // This build's setup page accepts the folder as a drop, the way a person brings it
+  // over from the file manager.
+  if (!from) {
+    await dropFolder();
+    await shows(setup, '#folder-status', 'setup.bound', '', { timeout: 20000 });
+    // Once the folder is authorized the steps give way to the result.
+    assert.deepEqual(
+      await setup.evaluate(() => [
+        document.querySelector('main').dataset.phase,
+        document.querySelector('.steps').hidden,
+        document.querySelector('#change-folder').offsetParent !== null,
+      ]),
+      ['done', true, true],
+    );
+    return;
+  }
+  // Published releases only have the picker button, and WebDriver cannot drive the OS
+  // directory picker. Supply the same real disk handle Chrome issues for a user dropping
+  // this temporary folder. The production binding UI still requests access, verifies the
+  // marker, and persists the real handle.
   await setup.evaluate(() => {
     window.addEventListener('dragover', (e) => e.preventDefault());
     window.addEventListener('drop', (e) => {
@@ -206,10 +232,7 @@ async function chooseDirectory() {
       return dir;
     };
   });
-  const cdp = await setup.target().createCDPSession();
-  const data = { items: [], files: [folder], dragOperationsMask: 1 };
-  for (const type of ['dragEnter', 'dragOver', 'drop'])
-    await cdp.send('Input.dispatchDragEvent', { type, x: 35, y: 45, data });
+  await dropFolder();
   await setup.waitForFunction(() => !!window.testSelection);
   await setup.click('#choose-folder');
   await setup.waitForFunction(
@@ -284,6 +307,7 @@ try {
   await setWriteDecision(2);
   await open();
   await setup.waitForFunction(() => !document.querySelector('#restore-permission').hidden);
+  if (!from) assert.equal(await setup.$eval('main', (main) => main.dataset.phase), 'restore');
   await browser.close();
   await setWriteDecision(1);
   await open();

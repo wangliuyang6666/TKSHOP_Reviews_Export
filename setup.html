@@ -8,30 +8,109 @@
     <link rel="stylesheet" href="/src/styles/setup.css" />
   </head>
   <body>
-    <main>
+    <main data-phase="setup">
       <header>
         <img id="brand-icon" width="24" height="24" alt="" /><span data-i18n="app.title"></span>
       </header>
-      <h1 data-i18n="setup.title"></h1>
-      <p data-i18n="setup.intro"></p>
-      <ol>
-        <li data-i18n="setup.step1"></li>
-        <li data-i18n="setup.step2"></li>
+      <div class="heading">
+        <span class="mark" data-for="done" hidden
+          ><svg viewBox="0 0 20 20" aria-hidden="true">
+            <path
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M5 10.5l3.5 3.5L15 7"
+            /></svg
+        ></span>
+        <h1 data-for="setup" data-i18n="setup.title"></h1>
+        <h1 data-for="restore" data-i18n="setup.restoreTitle" hidden></h1>
+        <h1 data-for="done" data-i18n="setup.doneTitle" hidden></h1>
+      </div>
+      <p class="lead" data-for="setup" data-i18n="setup.intro"></p>
+      <ol class="steps" data-for="setup">
+        <li id="step-locate" data-state="current">
+          <h2 data-i18n="setup.step1.title"></h2>
+          <p data-i18n="setup.step1.body"></p>
+          <div class="sample" aria-hidden="true">
+            <span data-i18n="setup.sample.label"></span>
+            <span class="path" data-i18n="setup.sample.path"></span>
+            <span class="hint" data-i18n="setup.sample.hint"></span>
+          </div>
+          <div class="actions">
+            <button
+              id="locate-folder"
+              class="btn primary"
+              type="button"
+              data-i18n="setup.locate"
+            ></button>
+          </div>
+        </li>
+        <li id="step-drop" data-state="todo">
+          <h2 data-i18n="setup.step2.title"></h2>
+          <p id="step-drop-body" data-i18n="setup.step2.other"></p>
+          <div id="drop-zone" class="drop">
+            <ul class="tree" aria-hidden="true">
+              <li class="target">
+                <svg class="glyph" viewBox="0 0 20 20" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M2 5.5A1.5 1.5 0 0 1 3.5 4h4l2 2h7A1.5 1.5 0 0 1 18 7.5v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.5z"
+                  /></svg
+                ><span data-i18n="setup.tree.folder"></span>
+                <span class="tag" data-i18n="setup.tree.this"></span>
+              </li>
+              <li class="inner">
+                <svg class="glyph" viewBox="0 0 20 20" aria-hidden="true">
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linejoin="round"
+                    d="M5.5 2.75h6l3.75 3.75v10.75h-9.75zM11.5 2.75V6.5h3.75"
+                  /></svg
+                ><span data-i18n="setup.tree.manifest"></span>
+                <span class="tag" data-i18n="setup.tree.notThis"></span>
+              </li>
+              <li class="inner">
+                <svg class="glyph" viewBox="0 0 20 20" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M2 5.5A1.5 1.5 0 0 1 3.5 4h4l2 2h7A1.5 1.5 0 0 1 18 7.5v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.5z"
+                  /></svg
+                ><span data-i18n="setup.tree.versions"></span>
+                <span class="tag" data-i18n="setup.tree.notThis"></span>
+              </li>
+            </ul>
+            <p class="drop-label" data-i18n="setup.drop"></p>
+          </div>
+          <p class="fallback">
+            <span data-i18n="setup.cantDrag"></span>
+            <button
+              id="choose-folder"
+              class="textlink"
+              type="button"
+              data-i18n="setup.choose"
+            ></button>
+          </p>
+        </li>
       </ol>
       <p id="folder-status" class="callout" role="status"></p>
-      <div class="actions">
-        <button
-          id="choose-folder"
-          class="btn primary"
-          type="button"
-          data-i18n="setup.choose"
-        ></button>
+      <p class="lead" data-for="done" data-i18n="setup.doneIntro" hidden></p>
+      <div class="actions" data-for="restore done" hidden>
         <button
           id="restore-permission"
-          class="btn secondary"
+          class="btn primary"
           type="button"
           hidden
           data-i18n="setup.restore"
+        ></button>
+        <button
+          id="change-folder"
+          class="btn secondary"
+          type="button"
+          data-i18n="setup.change"
         ></button>
       </div>
     </main>
