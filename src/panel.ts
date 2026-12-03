@@ -1,5 +1,5 @@
 import { initUpdateUi } from './update-ui.ts';
-import { parseTarget, type Job, type Source } from './core.ts';
+import { collectedAll, parseTarget, type Job, type Source } from './core.ts';
 import { formats, type ExportFormat, type ExportReport } from './formats.ts';
 import { isMsg, msg, Problem, toMsg, type MessageKey, type Msg } from './message.ts';
 import type { LanguagePreference } from './i18n/index.ts';
@@ -120,7 +120,7 @@ function validate() {
     }
   }
   el<HTMLButtonElement>('export').disabled =
-    busy || job.phase !== 'ready' || job.count !== job.total || !preview?.count || !validTarget;
+    busy || job.phase !== 'ready' || !collectedAll(job) || !preview?.count || !validTarget;
 }
 function renderIssues(j: Job) {
   const sig = JSON.stringify([j.id, j.phase, j.issues, j.omit, currentLocale()]);
@@ -256,6 +256,13 @@ function render() {
       : t('progress.collected', { count: j.count, total: j.total });
   text('progress-label', progress);
   message('media-progress', checked ? progress : '');
+  message(
+    'unlisted-note',
+    view.complete && j.unlisted && j.total !== null
+      ? t('note.unlisted', { total: j.total, count: j.count, unlisted: j.unlisted })
+      : '',
+    'note.unlisted',
+  );
   message(
     'restart-note',
     j.restart ? t('note.restartReason', { reason: show(j.restart) }) : '',
