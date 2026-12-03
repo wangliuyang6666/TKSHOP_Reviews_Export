@@ -95,6 +95,8 @@ npm run format          # 用 Prettier 格式化
 
 ## 常见任务
 
-- **新增导出格式**：见 `.claude/skills/add-export-format/SKILL.md`。
-- **发布新版本**：见 `.claude/skills/release/SKILL.md` 和 [docs/release.md](docs/release.md)。
+前两项任务各有一份流程文件。开始之前必须先把它完整读一遍，再按其中的顺序做，不要凭经验自行安排步骤。这些文件在 `.claude/skills/` 下，Claude Code 会自动加载，其他工具需要自己打开。
+
+- **新增导出格式**：先读 `.claude/skills/add-export-format/SKILL.md`。
+- **发布新版本**：先读 `.claude/skills/release/SKILL.md`，再读 [docs/release.md](docs/release.md)。流程里标注"停下来确认"的步骤，要等维护者明确同意后才能继续。
 - **新增一条界面文案**：在 `zh-CN.ts` 加键，在 `en.ts` 加同名键，用 `t('键')`（页面）或 `msg('键')`（后台）引用，跑 `npm test`。
