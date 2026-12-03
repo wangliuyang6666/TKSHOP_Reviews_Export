@@ -119,6 +119,14 @@ export const en: Catalog = {
     'Finding and checking page ' + p.page + '. ' + count(p.count, 'review') + ' saved so far.',
   'note.restarting': 'Checking again from the first page.',
   'note.restartReason': (p) => 'Checked again from the first page because: ' + p.reason,
+  'note.unlisted': (p) =>
+    'The product page counts ' +
+    count(p.total, 'review') +
+    ', but its review list provides only ' +
+    p.count +
+    '. All of those are collected. The other ' +
+    p.unlisted +
+    ' cannot be read.',
   'note.paused': 'Paused. Continue from the same product page.',
   'note.tabClosed': 'The product page was closed. Open the same product again to continue.',
   'note.openProduct': (p) => 'Open the page of product ID ' + p.id + '.',

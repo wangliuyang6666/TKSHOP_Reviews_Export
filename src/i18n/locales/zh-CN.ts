@@ -118,6 +118,14 @@ export const zhCN = {
     '正在定位并核对第 ' + p.page + ' 页，已保存 ' + p.count + ' 条评论。',
   'note.restarting': '正在从第一页重新核对。',
   'note.restartReason': (p: { reason: string }) => '从第一页重新核对的原因：' + p.reason,
+  'note.unlisted': (p: { total: number; count: number; unlisted: number }) =>
+    '商品页显示 ' +
+    p.total +
+    ' 条评论，评论列表实际只提供 ' +
+    p.count +
+    ' 条，已全部采集。其余 ' +
+    p.unlisted +
+    ' 条无法读取。',
   'note.paused': '已暂停，可以在原商品页继续。',
   'note.tabClosed': '商品页已关闭。重新打开相同商品后可以继续。',
   'note.openProduct': (p: { id: string }) => '请打开商品 ID ' + p.id + ' 的详情页。',

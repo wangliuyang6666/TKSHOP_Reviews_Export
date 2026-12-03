@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parse } from 'csv-parse/sync';
 import 'fake-indexeddb/auto';
-import { parseTarget, tiktokId, reviewClass, ChangedPage } from '../src/core.ts';
+import { parseTarget, tiktokId, reviewClass, ChangedPage, collectedAll } from '../src/core.ts';
 import { matchesRequest, parseReviewPage } from '../src/source.ts';
 import { currentJob, startJob, recordPage, editJob, allReviews, clearJob } from '../src/storage.ts';
 import { imageFormat, resolveImage } from '../src/media.ts';
@@ -97,6 +97,38 @@ test('transactional checkpoint, stable counts across pause, duplicates, drift an
     assert.equal(await currentJob(), undefined);
     await assert.rejects(allReviews(job.id));
   }
+});
+test('a shop that counts more reviews than it lists still finishes, but repeats and early ends do not', async () => {
+  // 89 counted, 18 pages, and page 17 holds four reviews instead of five.
+  const listed = (i: number, drop = 17) => {
+    const page = parseReviewPage(packet(i, 89), sourceId, i);
+    return i === drop ? { ...page, reviews: page.reviews.slice(0, 4) } : page;
+  };
+  let { job } = await startJob(3, { id: sourceId, title: 'Short' });
+  for (let i = 1; i <= 17; i++) job = await recordPage(job, listed(i), false);
+  assert.equal(job.phase, 'collecting');
+  assert.equal(collectedAll(job), false);
+  job = await recordPage(job, listed(18), false);
+  assert.equal(job.phase, 'ready');
+  assert.deepEqual([job.count, job.total, job.unlisted], [88, 89, 1]);
+  assert.equal(collectedAll(job), true);
+  assert.equal((await allReviews(job.id)).length, 88);
+
+  // A repeated review means the pages moved while reading, so the shortfall may be ours.
+  job = await editJob(job.id, (j) => ({ ...j, phase: 'collecting' }));
+  job = await recordPage(job, listed(1), true);
+  assert.deepEqual([job.count, job.unlisted, job.repeats], [5, undefined, 0]);
+  for (let i = 2; i <= 16; i++) job = await recordPage(job, listed(i), false);
+  const shifted = listed(17, 0);
+  shifted.reviews[0] = listed(16).reviews[4];
+  job = await recordPage(job, shifted, false);
+  await assert.rejects(recordPage(job, listed(18), false), ChangedPage);
+
+  // Ending before the page the total ends on is a gap, however the shop reports it.
+  job = await recordPage(job, listed(1), true);
+  for (let i = 2; i <= 16; i++) job = await recordPage(job, listed(i), false);
+  await assert.rejects(recordPage(job, { ...listed(17), more: false }, false), ChangedPage);
+  await clearJob(job.id);
 });
 test('empty verified collection and invalid fields are separate from star-only feedback', async () => {
   const { job: j } = await startJob(1, { id: sourceId, title: 'Empty' });
