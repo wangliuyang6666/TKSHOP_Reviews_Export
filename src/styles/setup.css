@@ -66,6 +66,7 @@ h2 {
 
 /* Two numbered steps on a rail, like the side panel. Each step holds its own action. */
 .steps {
+  --dot: 28px;
   display: grid;
   padding: 0;
   list-style: none;
@@ -75,7 +76,7 @@ h2 {
   position: relative;
   display: grid;
   gap: var(--s2);
-  padding: 0 0 var(--s5) 40px;
+  padding: 0 0 var(--s5) calc(var(--s4) + var(--s5));
   counter-increment: step;
 }
 .steps > li::before {
@@ -85,8 +86,8 @@ h2 {
   top: 0;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: var(--dot);
+  height: var(--dot);
   border: 1.5px solid var(--line-strong);
   border-radius: 50%;
   background: var(--surface);
@@ -97,9 +98,9 @@ h2 {
 .steps > li::after {
   content: '';
   position: absolute;
-  left: 13.25px;
-  top: 32px;
-  bottom: 4px;
+  left: calc((var(--dot) - 1.5px) / 2);
+  top: calc(var(--dot) + var(--s1));
+  bottom: var(--s1);
   width: 1.5px;
   background: var(--line);
 }
@@ -137,7 +138,7 @@ h2 {
   font-size: 13px;
 }
 .sample .path {
-  padding: 2px var(--s2);
+  padding: calc(var(--s1) / 2) var(--s2);
   border-radius: var(--s1);
   background: var(--brand-soft);
   color: var(--brand-text);
@@ -172,7 +173,7 @@ h2 {
 /* A picture of the install folder: which item to drag, and which ones not to. */
 .tree {
   display: grid;
-  gap: 2px;
+  gap: var(--s1);
   padding: 0;
   list-style: none;
   font-size: 13px;
@@ -181,12 +182,12 @@ h2 {
   display: flex;
   align-items: center;
   gap: var(--s2);
-  padding: 6px var(--s3);
+  padding: var(--s2) var(--s3);
   border-radius: var(--r-control);
   color: var(--text-2);
 }
 .tree .inner {
-  padding-left: 36px;
+  padding-left: calc(var(--s3) + var(--s5));
 }
 .tree .target {
   background: var(--surface);
@@ -200,7 +201,7 @@ h2 {
   font-weight: 500;
 }
 .tree .target .tag {
-  padding: 1px var(--s2);
+  padding: 0 var(--s2);
   border-radius: var(--s1);
   background: var(--brand);
   color: var(--on-brand);
