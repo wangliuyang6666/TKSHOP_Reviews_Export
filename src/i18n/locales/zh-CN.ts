@@ -243,24 +243,53 @@ export const zhCN = {
   'update.error.badVersion': '无效的更新版本。',
   'update.error.wrongFolder': '请选择此扩展原来加载的文件夹。',
   'update.error.notLoadedFolder': '所选文件夹不是 Chrome 当前加载的目录，请选择原安装文件夹。',
+  'update.error.insideFolder': (p: { name: string }) =>
+    '「' + p.name + '」在安装文件夹里面。请选择它外面、能直接看到 manifest.json 的那个文件夹。',
+  'update.error.noExtension': (p: { name: string }) =>
+    '「' + p.name + '」里没有找到本扩展。请选择能直接看到 manifest.json 的那个文件夹。',
   'update.error.versionMoved': '目录中的版本已改变，请重新加载并核对安装目录。',
   'update.error.verifyWrite': '文件写后校验失败，请重试更新。',
   'update.error.folderModified': '安装目录已被其他操作修改。',
   'update.error.manifestWrite': '扩展清单写入失败，请重试更新。',
 
   'setup.pageTitle': '设置更新目录 · TikTok Shop 评论导出',
-  'setup.title': '选择 Chrome 加载本扩展的文件夹',
-  'setup.intro': '一键更新会把新版本写进这个文件夹，所以扩展需要它的读写权限。',
-  'setup.step1':
-    '点击下面的按钮，选择当初在「加载已解压的扩展程序」时选的文件夹，里面能看到 manifest.json。',
-  'setup.step2': 'Chrome 询问时，允许编辑该文件夹中的文件。',
-  'setup.choose': '选择安装文件夹',
-  'setup.restore': '恢复写入权限',
-  'setup.bound': (p: { name: string }) => '已授权「' + p.name + '」。可以关闭此页并返回扩展侧栏。',
+  'setup.title': '开启一键更新',
+  'setup.intro': '授权一次安装文件夹，以后有新版本点一下就能装好。',
+  'setup.step1.title': '打开安装文件夹',
+  'setup.step1.body': '打开扩展详情页，点击「加载来源」后面的路径，电脑会打开安装文件夹。',
+  'setup.sample.label': '加载来源',
+  'setup.sample.path': '~/文档/TKShopReviews',
+  'setup.sample.hint': '点这里',
+  'setup.locate': '打开扩展详情页',
+  'setup.step2.title': '回到上一层，把文件夹拖到这里',
+  'setup.step2.mac':
+    '访达打开后选中的是里面的 manifest.json。按 ⌘↑ 回到上一层，这时被选中的就是安装文件夹，把它整个拖过来。',
+  'setup.step2.win':
+    '资源管理器打开后选中的是里面的 manifest.json。按 Alt+↑ 回到上一层，这时被选中的就是安装文件夹，把它整个拖过来。',
+  'setup.step2.other':
+    '文件管理器打开后选中的是里面的 manifest.json。回到上一层，找到刚才那个文件夹，把它整个拖过来。',
+  'setup.tree.folder': '安装文件夹',
+  'setup.tree.manifest': 'manifest.json',
+  'setup.tree.versions': 'versions',
+  'setup.tree.this': '拖这个',
+  'setup.tree.notThis': '不是这个',
+  'setup.drop': '拖到本页任意位置',
+  'setup.cantDrag': '拖不了？',
+  'setup.choose': '手动选择文件夹',
+  'setup.restoreTitle': '还差一步：允许写入',
+  'setup.restore': '允许写入此文件夹',
+  'setup.change': '更换文件夹',
+  'setup.doneTitle': '一键更新已开启',
+  'setup.doneIntro': '可以关闭此页，回到扩展侧栏。',
+  'setup.bound': (p: { name: string }) =>
+    '新版本会装进「' + p.name + '」。请不要移动或删除这个文件夹。',
   'setup.cancelled': '已取消选择。',
-  'setup.needsWrite': '需要原安装目录的写入权限。',
-  'setup.selected': (p: { name: string }) => '已选择「' + p.name + '」。写入权限有效。',
-  'setup.selectedNeedsWrite': (p: { name: string }) => '已选择「' + p.name + '」。请恢复写入权限。',
+  'setup.needsWrite': '需要安装文件夹的写入权限。',
+  'setup.notFolder': '拖进来的是文件。请回到上一层，把整个安装文件夹拖过来。',
+  'setup.dropped': (p: { name: string }) =>
+    '已收到「' + p.name + '」。Chrome 询问时，请允许编辑其中的文件。',
+  'setup.selectedNeedsWrite': (p: { name: string }) =>
+    'Chrome 收回了「' + p.name + '」的写入权限。重新允许后才能继续更新。',
 } satisfies Record<string, Text>;
 
 export type Catalog = typeof zhCN;

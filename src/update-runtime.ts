@@ -207,7 +207,12 @@ export function enableUpdates() {
     void check().catch(report);
     wakeUpdate();
   };
-  chrome.runtime.onInstalled.addListener(wake);
+  chrome.runtime.onInstalled.addListener(({ reason }) => {
+    wake();
+    // Ask for the install folder while the person still has it in front of them: they chose
+    // it in Chrome's "Load unpacked" dialog a moment ago.
+    if (reason === 'install') void chrome.tabs.create({ url: pageURL('setup.html') });
+  });
   chrome.runtime.onStartup.addListener(wake);
   chrome.alarms.onAlarm.addListener(({ name }) => {
     if (name === checkAlarm) void check().catch(report);

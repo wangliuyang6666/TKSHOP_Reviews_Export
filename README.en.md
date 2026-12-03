@@ -116,8 +116,13 @@ When the export finishes, the note states how many reviews and photo links were 
 
 The extension checks for a new version every 6 hours. Authorize the install folder once:
 
-1. Click **Update folder** at the bottom of the side panel. A setup page opens.
-2. Click **Choose install folder**, pick the folder you installed from, and allow Chrome to edit its files.
+The setup page opens by itself right after you install the extension. You can also open it with **Update folder** at the bottom of the side panel.
+
+1. Click **Open extension details**. On the page that opens, click the path after **Loaded from**. Your computer opens the install folder with `manifest.json` selected inside it.
+2. Go up one level (⌘↑ on macOS, Alt+↑ on Windows). The install folder is now selected. Drag the whole folder onto the setup page. If you cannot drag it, click **Choose the folder instead**.
+3. When Chrome asks, allow it to edit files in that folder.
+
+Drag the folder that shows `manifest.json`, not the `versions` folder inside it. If you pick the folder one level above, the extension finds the install folder inside it.
 
 <img src="docs/images/en/setup.png" alt="Update folder setup" width="520" />
 
