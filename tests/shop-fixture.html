@@ -36,6 +36,13 @@
           window.stallPage = 0;
           return;
         }
+        // The shop prints the total its own response reports, even when it lists fewer reviews.
+        const total = packet.data.total_reviews;
+        document.querySelector('h2').textContent = total + ' global reviews';
+        if (filter.textContent === 'All') {
+          document.querySelector('#shown').textContent =
+            'Showing ' + total + ' of ' + total + ' reviews';
+        }
         const cards = document.querySelector('#cards');
         cards.replaceChildren();
         for (const row of packet.data.product_reviews) {

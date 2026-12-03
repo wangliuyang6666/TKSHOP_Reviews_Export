@@ -1,5 +1,6 @@
 import {
   ChangedPage,
+  collectedAll,
   invalidFields,
   parseTarget,
   problem,
@@ -471,7 +472,7 @@ async function handle(cmd: Command) {
       break;
     }
     case 'export': {
-      if (job.phase !== 'ready' || job.count !== job.total) throw fail('error.collectFirst');
+      if (job.phase !== 'ready' || !collectedAll(job)) throw fail('error.collectFirst');
       const target = formats[job.options.format].needsTarget
         ? parseTarget(cmd.target ?? '')
         : job.target;

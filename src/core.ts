@@ -73,6 +73,12 @@ export interface Job {
   downloadId?: number;
   restartReason?: string;
   restart?: Msg;
+  // Reviews the shop counts in its total but never lists on any page. Set when collection ends.
+  unlisted?: number;
+  // Reviews the shop listed more than once so far. A repeat means the pages shifted while reading.
+  repeats?: number;
+  // The most reviews any page has held, which is how many the shop puts on a full page.
+  pageSize?: number;
 }
 export const emptyCounts = (): Counts => ({ eligible: 0, ratingsOnly: 0, invalid: 0, photos: 0 });
 export const problem = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -126,6 +132,9 @@ export function addCounts(counts: Counts, review: Review) {
   counts.photos += review.images.length;
 }
 export class ChangedPage extends Problem {}
+/** Every review the shop lists has been read, including when it lists fewer than it counts. */
+export const collectedAll = (job: Job) =>
+  job.total !== null && job.count + (job.unlisted ?? 0) === job.total;
 export function advance(job: Job, page: ReviewPage, newRows: Review[]): Job {
   if (
     page.index !== job.page + 1 ||
@@ -140,9 +149,17 @@ export function advance(job: Job, page: ReviewPage, newRows: Review[]): Job {
   if (job.total !== null && page.total !== job.total)
     throw new ChangedPage(msg('error.totalChanged'));
   const count = job.count + newRows.length;
+  const repeats = (job.repeats ?? 0) + page.reviews.length - newRows.length;
+  const pageSize = Math.max(job.pageSize ?? 0, page.reviews.length);
+  // The shop can count reviews it does not list. Reaching the page its own total ends on, with
+  // a steady total and no repeated review, means everything it lists was read.
+  const unlisted =
+    !page.more && !repeats && count < page.total && page.index * pageSize >= page.total
+      ? page.total - count
+      : 0;
   if (
     count > page.total ||
-    (!page.more && count !== page.total) ||
+    (!page.more && count + unlisted !== page.total) ||
     (page.more && (count >= page.total || !newRows.length))
   ) {
     throw new ChangedPage(msg('error.paginationGap'));
@@ -155,6 +172,9 @@ export function advance(job: Job, page: ReviewPage, newRows: Review[]): Job {
     total: page.total,
     count,
     counts,
+    repeats,
+    pageSize,
+    unlisted: unlisted || undefined,
     lastIds: page.reviews.map((r) => r.id),
     phase: page.more ? 'collecting' : 'ready',
     note: '',

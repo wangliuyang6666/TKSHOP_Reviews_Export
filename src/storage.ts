@@ -157,7 +157,17 @@ export async function recordPage(expected: Job, page: ReviewPage, restart: boole
     let base = current;
     if (restart) {
       await request(store.clear());
-      base = { ...current, page: 0, count: 0, counts: emptyCounts(), total: null, lastIds: [] };
+      base = {
+        ...current,
+        page: 0,
+        count: 0,
+        counts: emptyCounts(),
+        total: null,
+        lastIds: [],
+        repeats: 0,
+        pageSize: undefined,
+        unlisted: undefined,
+      };
     }
     const rows = [...new Map(page.reviews.map((r) => [r.id, r])).values()];
     const exists = await Promise.all(rows.map((row) => request(store.getKey(row.id))));

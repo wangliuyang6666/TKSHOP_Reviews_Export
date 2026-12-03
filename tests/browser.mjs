@@ -30,6 +30,8 @@ let browser, shopPage, panel, extensionId, media, browserSession;
 let badPage = 2,
   failImage = true;
 let reordered = false;
+// The shop counts 89 reviews but its seventeenth page lists four, so only 88 can be read.
+let shortList = false;
 let mediaGate,
   mediaRequests = 0;
 const supplied = [];
@@ -109,7 +111,10 @@ async function openChrome() {
     const failure = input.page_start === badPage && input.sort_rule === 2;
     if (failure) badPage = 0;
     supplied.push(input.page_start);
-    const reply = failure ? { code: 10000, data: {} } : packet(input.page_start);
+    const reply = failure
+      ? { code: 10000, data: {} }
+      : packet(input.page_start, shortList ? 89 : undefined);
+    if (!failure && shortList && input.page_start === 17) reply.data.product_reviews.pop();
     if (!failure && input.product_id === nextId) {
       for (const row of reply.data.product_reviews) row.product_id = nextId;
     }
@@ -526,8 +531,27 @@ try {
     chrome.runtime.sendMessage({ channel: 'tk-panel', action: 'view', tab: -1 }),
   );
   assert.equal(state.job, null);
+
+  // A shop that counts one more review than it lists finishes on the first pass and says so.
+  shortList = true;
+  const beforeShort = supplied.length;
+  await press('start');
+  await phase('ready');
+  assert.deepEqual(
+    supplied.slice(beforeShort).slice(-18),
+    [...Array(18).keys()].map((i) => i + 1),
+  );
+  assert.equal(await textOf('#page-no'), t('progress.pages', { page: 18 }));
+  assert.equal(await textOf('#progress-label'), t('progress.collected', { count: 88, total: 89 }));
+  assert.deepEqual(await note('unlisted-note'), {
+    key: 'note.unlisted',
+    text: t('note.unlisted', { total: 89, count: 88, unlisted: 1 }),
+  });
+  assert.equal(await panel.$eval('#restart-note', (el) => el.hidden), true);
+  assert.equal((await download()).length, 88);
+  shortList = false;
   console.log(
-    'Chrome passed: collection recovery, 92/47/47 CSVs, combined filters, partial media failures, cancellation, repeat downloads and replacement during export.',
+    'Chrome passed: collection recovery, 92/47/47 CSVs, combined filters, partial media failures, cancellation, repeat downloads, replacement during export and a shop that lists fewer reviews than it counts.',
   );
 } catch (error) {
   if (panel && !panel.isClosed())
