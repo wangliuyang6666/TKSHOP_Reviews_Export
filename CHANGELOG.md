@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-03
+
 ### 新增
 
 - 设置更新目录更容易：设置页分成两步，先从扩展详情页的「加载来源」打开安装文件夹，再把它拖进设置页即可授权。页面上画出了该拖哪个文件夹，授权后直接显示结果。
@@ -72,7 +74,8 @@
 - 在 TikTok Shop 美国站商品页采集评论文字和买家图片，支持在登录或验证后从断点继续。
 - 导出可上传到 Okendo 的 CSV，每一行都写入 `status=pending`，评论以待审核状态导入。
 
-[Unreleased]: https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/compare/v0.1.0...v0.3.0
 [0.1.0]: https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/releases/tag/v0.1.0

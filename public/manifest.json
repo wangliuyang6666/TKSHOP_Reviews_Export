@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TikTok Shop Reviews Exporter",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "minimum_chrome_version": "120",
   "description": "Export TikTok Shop US product reviews to CSV for analysis, Okendo or Judge.me. 将 TikTok Shop 美国站商品评论导出为 CSV。",
   "icons": {
