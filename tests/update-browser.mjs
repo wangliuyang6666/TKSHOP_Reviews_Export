@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { unzipSync, zipSync } from 'fflate';
 import puppeteer from 'puppeteer-core';
-import { digest, packageName, repository } from '../src/update-package.ts';
+import { digest, newer, packageName, repository } from '../src/update-package.ts';
 import { signingPublicKey } from '../src/update-key.ts';
 import { defaultOptions } from '../src/formats.ts';
 import { sampleRow, sourceId, targetId } from './fixtures.ts';
@@ -24,6 +24,8 @@ const from = process.env.TKSHOP_UPDATE_FROM;
 // 0.3.0 predates message keys: it shows and stores Chinese wording, and has its own quirks.
 const legacy = from === '0.3.0';
 const base = from ?? built;
+// Starting with 0.5.0, dropping the folder binds it and hides the picker button.
+const supportsDrop = !newer('0.5.0', base);
 const next = from ? built : base.replace(/\d+$/, (n) => String(Number(n) + 1));
 const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
 const testKey = keys.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
@@ -136,8 +138,9 @@ async function open() {
       .catch(() => {});
   });
   const setupURL = 'chrome-extension://' + id + '/versions/' + base + '/setup.html';
-  // A fresh install of this build opens the setup page by itself.
-  if (!from && !setup) await browser.waitForTarget((t) => t.url() === setupURL, { timeout: 15000 });
+  // Starting with 0.5.0 a fresh install opens the setup page by itself.
+  if (supportsDrop && !setup)
+    await browser.waitForTarget((t) => t.url() === setupURL, { timeout: 15000 });
   setup = await browser.newPage();
   await setup.goto(setupURL);
   await manager.close();
@@ -198,9 +201,7 @@ async function dropFolder() {
     await cdp.send('Input.dispatchDragEvent', { type, x: 35, y: 45, data });
 }
 async function chooseDirectory() {
-  // This build's setup page accepts the folder as a drop, the way a person brings it
-  // over from the file manager.
-  if (!from) {
+  if (supportsDrop) {
     await dropFolder();
     await shows(setup, '#folder-status', 'setup.bound', '', { timeout: 20000 });
     // Once the folder is authorized the steps give way to the result.
@@ -214,7 +215,7 @@ async function chooseDirectory() {
     );
     return;
   }
-  // Published releases only have the picker button, and WebDriver cannot drive the OS
+  // Older releases only have the picker button, and WebDriver cannot drive the OS
   // directory picker. Supply the same real disk handle Chrome issues for a user dropping
   // this temporary folder. The production binding UI still requests access, verifies the
   // marker, and persists the real handle.
@@ -307,7 +308,8 @@ try {
   await setWriteDecision(2);
   await open();
   await setup.waitForFunction(() => !document.querySelector('#restore-permission').hidden);
-  if (!from) assert.equal(await setup.$eval('main', (main) => main.dataset.phase), 'restore');
+  if (supportsDrop)
+    assert.equal(await setup.$eval('main', (main) => main.dataset.phase), 'restore');
   await browser.close();
   await setWriteDecision(1);
   await open();
