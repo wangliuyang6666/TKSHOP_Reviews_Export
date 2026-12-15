@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-15
+
+### 修复
+
+- 最后一页刚好填满时，TikTok 有时仍提示还有下一页。现在商品页已禁用翻页、评论总数核对一致且没有重复时，采集会正常完成，避免卡在 5/10 等进度。
+
 ## [0.5.0] - 2026-12-03
 
 ### 新增
@@ -74,7 +80,8 @@
 - 在 TikTok Shop 美国站商品页采集评论文字和买家图片，支持在登录或验证后从断点继续。
 - 导出可上传到 Okendo 的 CSV，每一行都写入 `status=pending`，评论以待审核状态导入。
 
-[Unreleased]: https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/wangliuyang6666/TKSHOP_Reviews_Export/compare/v0.1.0...v0.3.0

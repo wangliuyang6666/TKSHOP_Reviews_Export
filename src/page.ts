@@ -89,6 +89,18 @@ function activeIndex() {
   const marker = activeMarker();
   return marker && /^\d+$/.test(marker.innerText.trim()) ? Number(marker.innerText.trim()) : null;
 }
+function atLastPage(): boolean {
+  const marker = activeMarker();
+  if (!marker || !visible(marker) || marker.nextElementSibling) return false;
+  const forward = marker.parentElement?.nextElementSibling;
+  // The shop styles its Next control as inactive without setting a disabled attribute.
+  return (
+    forward instanceof HTMLElement &&
+    visible(forward) &&
+    next.test(norm(forward.innerText)) &&
+    forward.matches(':disabled,[aria-disabled="true"],.text-color-UITextPlaceholder')
+  );
+}
 function totalInView(root: HTMLElement): number | null {
   for (const el of root.querySelectorAll<HTMLElement>('div,span,h2,h3,p')) {
     if (el.childElementCount || !visible(el)) continue;
@@ -170,9 +182,9 @@ async function capture(
       () => {
         if (issue) throw new Problem(issue);
         if (tiktokId(location.href) !== product) throw fail('error.leftProduct');
-        return (
-          page && page.product === product && page.index === index && renderedPage(page) && page
-        );
+        if (page && page.product === product && page.index === index && renderedPage(page)) {
+          return { ...page, atLastPage: page.more && atLastPage() };
+        }
       },
       msg('error.pageNotVerified', { page: index }),
       14000,

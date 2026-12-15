@@ -31,8 +31,7 @@ let browser, shopPage, panel, extensionId, media, browserSession;
 let badPage = 2,
   failImage = true;
 let reordered = false;
-// The shop counts 89 reviews but its seventeenth page lists four, so only 88 can be read.
-let shortList = false;
+let reviewTotal = 92;
 let mediaGate,
   mediaRequests = 0;
 const supplied = [];
@@ -119,10 +118,9 @@ async function openChrome() {
     const failure = input.page_start === badPage && input.sort_rule === 2;
     if (failure) badPage = 0;
     supplied.push(input.page_start);
-    const reply = failure
-      ? { code: 10000, data: {} }
-      : packet(input.page_start, shortList ? 89 : undefined);
-    if (!failure && shortList && input.page_start === 17) reply.data.product_reviews.pop();
+    const reply = failure ? { code: 10000, data: {} } : packet(input.page_start, reviewTotal);
+    if (!failure && reviewTotal === 89 && input.page_start === 17) reply.data.product_reviews.pop();
+    if (!failure && reviewTotal === 10 && input.page_start === 2) reply.data.has_more = true;
     if (!failure && input.product_id === nextId) {
       for (const row of reply.data.product_reviews) row.product_id = nextId;
     }
@@ -541,7 +539,7 @@ try {
   assert.equal(state.job, null);
 
   // A shop that counts one more review than it lists finishes on the first pass and says so.
-  shortList = true;
+  reviewTotal = 89;
   const beforeShort = supplied.length;
   await press('start');
   await phase('ready');
@@ -557,7 +555,19 @@ try {
   });
   assert.equal(await panel.$eval('#restart-note', (el) => el.hidden), true);
   assert.equal((await download()).length, 88);
-  shortList = false;
+  await clearBatch();
+
+  // A full second page claims there is more, but the shop has greyed out Next.
+  reviewTotal = 10;
+  const beforeFull = supplied.length;
+  await press('start');
+  await phase('ready');
+  assert.deepEqual(supplied.slice(beforeFull), [1, 1, 2]);
+  assert.equal(await textOf('#page-no'), t('progress.pages', { page: 2 }));
+  assert.equal(await textOf('#progress-label'), t('progress.collected', { count: 10, total: 10 }));
+  assert.equal(await panel.$eval('#restart-note', (el) => el.hidden), true);
+  assert.equal(await panel.$eval('#unlisted-note', (el) => el.hidden), true);
+  assert.equal((await download()).length, 10);
   console.log(
     'Chrome passed: collection recovery, 92/47/47 CSVs, combined filters, partial media failures, cancellation, repeat downloads, replacement during export and a shop that lists fewer reviews than it counts.',
   );

@@ -28,6 +28,8 @@ export interface ReviewPage {
   product: string;
   total: number;
   more: boolean;
+  // Verified from the rendered pagination controls, independent of the API's has_more.
+  atLastPage?: boolean;
   reviews: Review[];
 }
 export interface Counts {
@@ -157,10 +159,13 @@ export function advance(job: Job, page: ReviewPage, newRows: Review[]): Job {
     !page.more && !repeats && count < page.total && page.index * pageSize >= page.total
       ? page.total - count
       : 0;
+  // A full final page can still report has_more. Only override it for an exact, clean count.
+  const more = page.more && !page.atLastPage;
   if (
     count > page.total ||
-    (!page.more && count + unlisted !== page.total) ||
-    (page.more && (count >= page.total || !newRows.length))
+    (!more && count + unlisted !== page.total) ||
+    (page.more && page.atLastPage && repeats > 0) ||
+    (more && (count >= page.total || !newRows.length))
   ) {
     throw new ChangedPage(msg('error.paginationGap'));
   }
@@ -176,7 +181,7 @@ export function advance(job: Job, page: ReviewPage, newRows: Review[]): Job {
     pageSize,
     unlisted: unlisted || undefined,
     lastIds: page.reviews.map((r) => r.id),
-    phase: page.more ? 'collecting' : 'ready',
+    phase: more ? 'collecting' : 'ready',
     note: '',
     notice: undefined,
   };

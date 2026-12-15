@@ -98,6 +98,25 @@ test('transactional checkpoint, stable counts across pause, duplicates, drift an
     await assert.rejects(allReviews(job.id));
   }
 });
+test('a stale has_more needs a confirmed last page and the exact total without repeats', async () => {
+  const { job } = await startJob(2, { id: sourceId, title: 'Full last page' });
+  const first = await recordPage(job, parseReviewPage(packet(1, 10), sourceId, 1), false);
+  const second = { ...parseReviewPage(packet(2, 10), sourceId, 2), more: true };
+  await assert.rejects(recordPage(first, second, false), ChangedPage);
+  const last = { ...second, atLastPage: true };
+  for (const reviews of [
+    last.reviews.slice(1),
+    [...last.reviews, last.reviews[0]],
+    [...last.reviews, { ...last.reviews[0], id: '999' }],
+  ]) {
+    await assert.rejects(recordPage(first, { ...last, reviews }, false), ChangedPage);
+  }
+  assert.equal((await allReviews(job.id)).length, 5);
+  const done = await recordPage(first, last, false);
+  assert.deepEqual([done.phase, done.count, done.unlisted], ['ready', 10, undefined]);
+  assert.equal((await allReviews(job.id)).length, 10);
+  await clearJob(job.id);
+});
 test('a shop that counts more reviews than it lists still finishes, but repeats and early ends do not', async () => {
   // 89 counted, 18 pages, and page 17 holds four reviews instead of five.
   const listed = (i: number, drop = 17) => {
