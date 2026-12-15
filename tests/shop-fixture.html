@@ -71,7 +71,9 @@
           button.onclick = () => void show(n);
           links.append(button);
         }
-        document.querySelector('#next').disabled = !packet.data.has_more;
+        const next = document.querySelector('#next');
+        next.disabled = !packet.data.has_more;
+        next.classList.toggle('text-color-UITextPlaceholder', page === last);
         document.querySelector('#prev').disabled = page === 1;
         if (window.challengePage === page) {
           window.challengePage = 0;
